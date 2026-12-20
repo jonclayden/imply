@@ -184,6 +184,7 @@ expect_equal(spatial(grid), 3L)
 expect_equal(voxelSize(grid), c(2, 2, 2))
 expect_equal(worldTransform(grid), las)
 expect_equal(grid@unit, "mm")
+expect_equal(spaceUnit(grid), "mm")
 expect_identical(geometry(grid), grid)
 expect_equal(as.vector(fromVoxel(c(1, 1, 1), grid)), las[1:3, 4])
 
@@ -195,6 +196,8 @@ plainGrid <- imageGeometry(c(4L, 5L))
 expect_equal(voxelSize(plainGrid), c(1, 1))
 expect_equal(worldTransform(plainGrid), diag(4))
 expect_equal(plainGrid@unit, "unknown")
+expect_equal(spaceUnit(plainGrid), "unknown")
+expect_equal(spaceUnit(array(0, c(3L, 4L))), "unknown")
 expect_equal(spatial(imageGeometry()), 0L)
 
 ## Validation is the geometry's own
@@ -209,6 +212,24 @@ expect_true(isImageGeometry(grid))
 expect_equal(worldTransform(grid)[1:3, 4], las[1:3, 4])
 worldTransform(grid) <- las
 expect_equal(voxelSize(grid), c(2, 2, 2))
+
+## The unit can be set on its own, leaving the rest of the geometry alone, and
+## an image keeps its storage class. Validation still applies
+relabelled <- grid
+spaceUnit(relabelled) <- "um"
+expect_true(isImageGeometry(relabelled))
+expect_equal(spaceUnit(relabelled), "um")
+expect_equal(worldTransform(relabelled), worldTransform(grid))
+expect_error(spaceUnit(relabelled) <- c("mm", "cm"), "single value")
+
+sparseUnit <- asSparse(denseImage(array(0, c(4L, 4L, 4L)), unit = "mm"))
+spaceUnit(sparseUnit) <- "cm"
+expect_true(isSparseImage(sparseUnit))
+expect_equal(spaceUnit(sparseUnit), "cm")
+packedUnit <- asPacked(denseImage(array(0, c(4L, 4L, 4L))), "int16")
+spaceUnit(packedUnit) <- "mm"
+expect_true(isPackedImage(packedUnit))
+expect_equal(spaceUnit(packedUnit), "mm")
 
 ## An image's geometry is the same object, and can be replaced wholesale
 image <- denseImage(array(0, c(91L, 109L, 91L)), worldTransform = las, unit = "mm")

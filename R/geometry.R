@@ -56,6 +56,8 @@
 #'   argument is one of the package's image types, or a geometry,
 #'   respectively. `spatial()` returns the number of spatial dimensions.
 #'   `voxelSize()` returns a vector of sizes in each spatial dimension.
+#'   `spaceUnit()` returns the unit of voxel size and world coordinates, as a
+#'   single string, which is `"unknown"` unless one has been set.
 #'   `worldTransform()` returns a numeric affine transform matrix. `centre()`
 #'   returns the world coordinates of the centre of the grid, always as three
 #'   values; `center()` is an alias. `extent()` returns the physical size of
@@ -259,6 +261,15 @@ voxelSize <- function (x) geometry(x)@voxelSize
 #' @rdname geometry
 #' @export
 `voxelSize<-` <- function (x, value) updateGeometry(x, voxelSize = as.double(value))
+
+## Not plain unit(), which grid and ggplot2 both export
+#' @rdname geometry
+#' @export
+spaceUnit <- function (x) geometry(x)@unit
+
+#' @rdname geometry
+#' @export
+`spaceUnit<-` <- function (x, value) updateGeometry(x, unit = as.character(value))
 
 #' @rdname geometry
 #' @export

@@ -9,6 +9,8 @@
 \alias{spatial}
 \alias{voxelSize}
 \alias{voxelSize<-}
+\alias{spaceUnit}
+\alias{spaceUnit<-}
 \alias{worldTransform}
 \alias{worldTransform<-}
 \alias{centre}
@@ -39,6 +41,10 @@ spatial(x)
 voxelSize(x)
 
 voxelSize(x) <- value
+
+spaceUnit(x)
+
+spaceUnit(x) <- value
 
 worldTransform(x)
 
@@ -100,6 +106,8 @@ rigid part of the world transform) and \code{unit}. \code{isImage()} and
 argument is one of the package's image types, or a geometry,
 respectively. \code{spatial()} returns the number of spatial dimensions.
 \code{voxelSize()} returns a vector of sizes in each spatial dimension.
+\code{spaceUnit()} returns the unit of voxel size and world coordinates, as a
+single string, which is \code{"unknown"} unless one has been set.
 \code{worldTransform()} returns a numeric affine transform matrix. \code{centre()}
 returns the world coordinates of the centre of the grid, always as three
 values; \code{center()} is an alias. \code{extent()} returns the physical size of
