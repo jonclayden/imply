@@ -35,6 +35,9 @@
 //
 //   parallelFor      work division over libdispatch, OpenMP or neither
 //
+//   resolveThreads   a thread count for parallelFor, from an explicit value or
+//                    R options, with a client package's own option first
+//
 //   LocationMask     a bitset over spatial locations with O(1) rank, and the
 //   SparseAccessor   accessor that reads packed values as though dense
 //

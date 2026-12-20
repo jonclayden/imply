@@ -403,6 +403,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// resolveThreadCount
+int resolveThreadCount(SEXP threads, std::vector<std::string> options);
+RcppExport SEXP _imply_resolveThreadCount(SEXP threadsSEXP, SEXP optionsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type threads(threadsSEXP);
+    Rcpp::traits::input_parameter< std::vector<std::string> >::type options(optionsSEXP);
+    rcpp_result_gen = Rcpp::wrap(resolveThreadCount(threads, options));
+    return rcpp_result_gen;
+END_RCPP
+}
 // chunkPartition
 SEXP chunkPartition(double items, int threads);
 RcppExport SEXP _imply_chunkPartition(SEXP itemsSEXP, SEXP threadsSEXP) {
@@ -693,6 +705,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_imply_lineSums", (DL_FUNC) &_imply_lineSums, 4},
     {"_imply_blockPartition", (DL_FUNC) &_imply_blockPartition, 4},
     {"_imply_parallelInfo", (DL_FUNC) &_imply_parallelInfo, 0},
+    {"_imply_resolveThreadCount", (DL_FUNC) &_imply_resolveThreadCount, 2},
     {"_imply_chunkPartition", (DL_FUNC) &_imply_chunkPartition, 2},
     {"_imply_permuteView", (DL_FUNC) &_imply_permuteView, 5},
     {"_imply_dataAddress", (DL_FUNC) &_imply_dataAddress, 1},

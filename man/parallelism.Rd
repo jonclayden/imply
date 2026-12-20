@@ -11,11 +11,17 @@ parallelBackend()
 
 canFork()
 
-resolveThreads(threads = NULL)
+resolveThreads(threads = NULL, options = character(0))
 }
 \arguments{
 \item{threads}{A thread count, or \code{NULL} to consult \code{getOption("imply.threads")}.
 Leaving both unset runs serially.}
+
+\item{options}{Names of further options to consult, in order, before
+\code{imply.threads}. A package building on imply can pass its own option here,
+so that a package-specific setting takes precedence over the general one.
+The same resolution is available to compiled code as
+\code{imply::resolveThreads()}, declared in \code{imply/RImage.h}.}
 }
 \value{
 \code{parallelBackend()} returns \code{"libdispatch"}, \code{"openmp"} or \code{"none"}.

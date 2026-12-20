@@ -105,6 +105,10 @@ parallelInfo <- function() {
     .Call(`_imply_parallelInfo`)
 }
 
+resolveThreadCount <- function(threads, options) {
+    .Call(`_imply_resolveThreadCount`, threads, options)
+}
+
 chunkPartition <- function(items, threads) {
     .Call(`_imply_chunkPartition`, items, threads)
 }

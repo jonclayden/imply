@@ -29,6 +29,24 @@ options(imply.threads = 3L)
 expect_equal(resolveThreads(NULL), 3L)
 expect_equal(resolveThreads(2), 2L)          # an explicit value still wins
 options(imply.threads = old)
+expect_error(resolveThreads(integer(0)), "positive integer")
+expect_equal(resolveThreads(2.7), 2L)        # truncated, as by as.integer()
+
+## Further options are consulted in order, ahead of imply.threads, so that a
+## client package's own setting takes precedence over the general one
+old <- options(imply.threads = 3L, imply.test.first = NULL, imply.test.second = 5L)
+expect_equal(resolveThreads(NULL, "imply.test.first"), 3L)
+expect_equal(resolveThreads(NULL, c("imply.test.first", "imply.test.second")), 5L)
+options(imply.test.first = 6L)
+expect_equal(resolveThreads(NULL, c("imply.test.first", "imply.test.second")), 6L)
+expect_equal(resolveThreads(2, "imply.test.first"), 2L)
+options(imply.threads = NULL, imply.test.first = NULL)
+expect_equal(resolveThreads(NULL, "imply.test.second"), 5L)
+options(imply.test.second = NULL)
+expect_equal(resolveThreads(NULL, "imply.test.second"), 0L)
+options(imply.test.second = 0L)
+expect_error(resolveThreads(NULL, "imply.test.second"), "positive integer")
+options(old)
 
 ## --- Work division ---------------------------------------------------------
 

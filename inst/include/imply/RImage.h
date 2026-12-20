@@ -3,6 +3,7 @@
 
 #include <Rcpp.h>
 
+#include <string>
 #include <vector>
 
 #include "Raster.h"
@@ -106,6 +107,35 @@ inline RasterSpec specOf (const Rcpp::RObject &x, const Rcpp::Nullable<Rcpp::Int
     checkLength(x, spec.dims);
     spec.spatial = spatialOf(x, spatial, spec.nDims());
     return spec;
+}
+
+// Resolve a thread count for parallelFor. An explicit value wins; otherwise
+// each of the named options is consulted in turn, then "imply.threads"; if
+// none of these is set the result is zero, meaning serial. A client package
+// passes its own option, so that a package-specific setting takes precedence
+// over the general one, as in
+//
+//   imply::resolveThreads(threads, { "mypackage.threads" })
+//
+// This reads R options, so like everything else here it must be called on the
+// main thread, before work is handed to parallelFor. Any value found has to be
+// a positive integer, which is the same rule imply's R-level resolveThreads()
+// applies, since that is implemented by this function
+inline int resolveThreads (SEXP threads, const std::vector<std::string> &options = std::vector<std::string>())
+{
+    SEXP value = threads;
+
+    for (std::size_t i=0; Rf_isNull(value) && i<options.size(); i++)
+        value = Rf_GetOption1(Rf_install(options[i].c_str()));
+    if (Rf_isNull(value))
+        value = Rf_GetOption1(Rf_install("imply.threads"));
+    if (Rf_isNull(value))
+        return 0;
+
+    const int result = Rf_asInteger(value);
+    if (result == NA_INTEGER || result < 1)
+        Rcpp::stop("Number of threads must be a positive integer");
+    return result;
 }
 
 } // namespace imply

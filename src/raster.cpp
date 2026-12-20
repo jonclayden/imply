@@ -251,6 +251,13 @@ Rcpp::List parallelInfo ()
         Rcpp::Named("available") = parallelAvailable());
 }
 
+// The R-level resolveThreads() is this, so that the two can't disagree
+// [[Rcpp::export]]
+int resolveThreadCount (SEXP threads, std::vector<std::string> options)
+{
+    return resolveThreads(threads, options);
+}
+
 // [[Rcpp::export]]
 SEXP chunkPartition (double items, int threads)
 {

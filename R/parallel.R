@@ -18,8 +18,13 @@
 #' `options(imply.threads=n)`. Leaving both unset means serial, for compiled
 #' kernels and R functions alike. Multi-core use is opt-in.
 #'
-#' @param threads A thread count, or `NULL` to consult `getOption("imply.threads")`.
-#'   Leaving both unset runs serially.
+#' @param threads A thread count, or `NULL` to consult
+#'   `getOption("imply.threads")`. Leaving both unset runs serially.
+#' @param options Names of further options to consult, in order, before
+#'   `imply.threads`. A package building on imply can pass its own option here,
+#'   so that a package-specific setting takes precedence over the general one.
+#'   The same resolution is available to compiled code as
+#'   `imply::resolveThreads()`, declared in `imply/RImage.h`.
 #' @return `parallelBackend()` returns `"libdispatch"`, `"openmp"` or `"none"`.
 #'   `canFork()` reports whether R functions can be run in parallel.
 #' @name parallelism
@@ -35,17 +40,9 @@ canFork <- function () .Platform$OS.type != "windows"
 
 #' @rdname parallelism
 #' @export
-resolveThreads <- function (threads = NULL)
+resolveThreads <- function (threads = NULL, options = character(0))
 {
-    if (is.null(threads))
-        threads <- getOption("imply.threads")
-    if (is.null(threads))
-        return(0L)
-
-    threads <- as.integer(threads)[1L]
-    if (is.na(threads) || threads < 1L)
-        stop("Number of threads must be a positive integer")
-    threads
+    resolveThreadCount(threads, as.character(options))
 }
 
 ## Reassemble what the workers produced. The pieces are in call order, so this
