@@ -56,6 +56,17 @@ public:
 
     Offset offset () const { return offset_; }
 
+    // The current position, as a linear index over the walked dimensions, and
+    // as a zero-based index along each of them. Both are kept up to date by
+    // the odometer anyway, so reading them costs nothing, and a kernel that
+    // needs to know where it is (to check a neighbourhood against the array
+    // bounds, say) can step through a run of positions without dividing to
+    // recover each location. They are meaningful only while position() is
+    // less than size(): once next() has returned false, the location is left
+    // at the last position visited
+    Extent position () const { return position_; }
+    const std::vector<Extent> & location () const { return loc_; }
+
     void reset () { seek(0); }
 
     // Jump straight to a position, so that a chunk of work can start part way

@@ -640,6 +640,31 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// walkerTrace
+Rcpp::List walkerTrace(Rcpp::IntegerVector dims, Rcpp::IntegerVector strides, double start);
+RcppExport SEXP _imply_walkerTrace(SEXP dimsSEXP, SEXP stridesSEXP, SEXP startSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type dims(dimsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type strides(stridesSEXP);
+    Rcpp::traits::input_parameter< double >::type start(startSEXP);
+    rcpp_result_gen = Rcpp::wrap(walkerTrace(dims, strides, start));
+    return rcpp_result_gen;
+END_RCPP
+}
+// walkerLocationAfterEnd
+Rcpp::IntegerVector walkerLocationAfterEnd(Rcpp::IntegerVector dims, Rcpp::IntegerVector strides);
+RcppExport SEXP _imply_walkerLocationAfterEnd(SEXP dimsSEXP, SEXP stridesSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type dims(dimsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type strides(stridesSEXP);
+    rcpp_result_gen = Rcpp::wrap(walkerLocationAfterEnd(dims, strides));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_imply_applyOverMargin", (DL_FUNC) &_imply_applyOverMargin, 9},
@@ -685,6 +710,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_imply_repackValues", (DL_FUNC) &_imply_repackValues, 5},
     {"_imply_viewGather", (DL_FUNC) &_imply_viewGather, 3},
     {"_imply_viewIndices", (DL_FUNC) &_imply_viewIndices, 3},
+    {"_imply_walkerTrace", (DL_FUNC) &_imply_walkerTrace, 3},
+    {"_imply_walkerLocationAfterEnd", (DL_FUNC) &_imply_walkerLocationAfterEnd, 2},
     {NULL, NULL, 0}
 };
 

@@ -22,7 +22,8 @@
 //                    strategies that go with it
 //
 //   OffsetWalker     traversal of an arbitrary subset of dimensions, yielding
-//                    memory offsets without materialising an index
+//                    memory offsets, and the location along each dimension,
+//                    without recomputing either at every step
 //
 //   ViewMap          how an image's axes map onto its storage: a permutation
 //                    and reversal of axes, as signed strides and a base
@@ -57,6 +58,6 @@
 
 // Linked to the package version as 100 * (major version) + (minor version). May not
 // change if the API does not change, and in particular never changes with patch level
-#define IMPLY_API_VERSION 2
+#define IMPLY_API_VERSION 3
 
 #endif

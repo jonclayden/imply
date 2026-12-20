@@ -173,3 +173,11 @@ viewIndices <- function(indices, dim, layout = NULL) {
     .Call(`_imply_viewIndices`, indices, dim, layout)
 }
 
+walkerTrace <- function(dims, strides, start = 0) {
+    .Call(`_imply_walkerTrace`, dims, strides, start)
+}
+
+walkerLocationAfterEnd <- function(dims, strides) {
+    .Call(`_imply_walkerLocationAfterEnd`, dims, strides)
+}
+
