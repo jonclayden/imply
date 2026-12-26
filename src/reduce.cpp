@@ -50,29 +50,41 @@ int reductionWidth (const Reduction what)
     return (what == Reduction::range ? 2 : 1);
 }
 
+// Widen a stored value to double. Logical and integer data mark a missing
+// value with a reserved integer, which has to be translated rather than
+// converted, or it would be taken for a very large negative number
+inline double widen (const double value) { return value; }
+inline double widen (const int value) { return (value == NA_INTEGER ? NA_REAL : static_cast<double>(value)); }
+
 // Everything accumulates in double, whatever the values were stored as, so
-// the answer does not depend on the storage type and error does not compound
+// the answer does not depend on the storage type and error does not compound.
+// Only the variance needs the running mean and the sum of squared deviations
+// from it, which cost a division per value, so they are optional
+template <bool Spread>
 struct Accumulator
 {
     double total = 0.0;
-    double sumSquares = 0.0;
+    double origin = 0.0, centre = 0.0, squares = 0.0;
     double low = R_PosInf;
     double high = R_NegInf;
-    double logProduct = 0.0;
     double product = 1.0;
-    Extent lowAt = 0, highAt = 0, used = 0, missing = 0;
+    Extent lowAt = 0, highAt = 0, firstAt = 0, used = 0, missing = 0;
     bool anyTrue = false, allTrue = true;
+    bool anyNA = false;     // as opposed to NaN; both count as missing
 
     void add (const double value, const Extent index)
     {
         if (ISNAN(value))
         {
             missing++;
+            if (R_IsNA(value))
+                anyNA = true;
+            if (used == 0)
+                firstAt = index + 1;
             return;
         }
 
         total += value;
-        sumSquares += value * value;
         product *= value;
 
         if (value < low)  { low = value;  lowAt = index; }
@@ -82,13 +94,36 @@ struct Accumulator
         else              allTrue = false;
 
         used++;
+
+        // Welford's method. Subtracting the square of the mean from the mean
+        // square is simpler, but loses all precision where the variance is
+        // small beside the values themselves. Working relative to the first
+        // value helps for the same reason, the differences being exact when
+        // the values are close together
+        if constexpr (Spread)
+        {
+            if (used == 1)
+                origin = value;
+            const double shifted = value - origin;
+            const double delta = shifted - centre;
+            centre += delta / static_cast<double>(used);
+            squares += delta * (shifted - centre);
+        }
     }
+
+    // Nothing is less than the starting value of positive infinity, so if every
+    // value was infinite none will have been noted, and the first one is wanted
+    Extent whereLow () const { return (low == R_PosInf ? firstAt : lowAt); }
+    Extent whereHigh () const { return (high == R_NegInf ? firstAt : highAt); }
 };
 
-void writeResult (const Accumulator &a, const Reduction what, const bool naRm,
+template <bool Spread>
+void writeResult (const Accumulator<Spread> &a, const Reduction what, const bool naRm,
                   double * const out, const R_xlen_t position, const int width)
 {
-    const bool spoiled = (a.missing > 0 && !naRm);
+    // Positions pass over missing values regardless, as which.min() does
+    const bool positional = (what == Reduction::whichMinimum || what == Reduction::whichMaximum);
+    const bool spoiled = (a.missing > 0 && !naRm && !positional);
     const bool empty = (a.used == 0);
 
     double first = NA_REAL, second = NA_REAL;
@@ -96,7 +131,12 @@ void writeResult (const Accumulator &a, const Reduction what, const bool naRm,
     if (what == Reduction::countNA)
         first = static_cast<double>(a.missing);
     else if (spoiled)
-        ; // leave as NA
+    {
+        // As in R, the result is NaN if that is the only kind of missing value,
+        // except that var() and sd() always give NA
+        if (!a.anyNA && what != Reduction::variance && what != Reduction::deviation)
+            first = second = R_NaN;
+    }
     else
     {
         switch (what)
@@ -119,23 +159,15 @@ void writeResult (const Accumulator &a, const Reduction what, const bool naRm,
                     first = NA_REAL;
                 else
                 {
-                    const double n = double(a.used);
-                    const double mean = a.total / n;
-                    // The corrected two-pass form is not available in one
-                    // pass, so the sum of squares is used with the mean
-                    // subtracted afterwards, clamped at zero against
-                    // cancellation
-                    double value = (a.sumSquares - n * mean * mean) / (n - 1.0);
-                    if (value < 0.0)
-                        value = 0.0;
+                    const double value = a.squares / (double(a.used) - 1.0);
                     first = (what == Reduction::deviation ? std::sqrt(value) : value);
                 }
                 break;
             }
 
             // Positions are one-based, as R reports them
-            case Reduction::whichMinimum: first = (empty ? NA_REAL : double(a.lowAt) + 1.0); break;
-            case Reduction::whichMaximum: first = (empty ? NA_REAL : double(a.highAt) + 1.0); break;
+            case Reduction::whichMinimum: first = (empty ? NA_REAL : double(a.whereLow()) + 1.0); break;
+            case Reduction::whichMaximum: first = (empty ? NA_REAL : double(a.whereHigh()) + 1.0); break;
 
             case Reduction::any: first = (a.anyTrue ? 1.0 : 0.0); break;
             case Reduction::all: first = (a.allTrue ? 1.0 : 0.0); break;
@@ -161,7 +193,7 @@ void writeResult (const Accumulator &a, const Reduction what, const bool naRm,
 // The same margin decomposition as the apply engine, but with the R callback
 // replaced by an accumulator, which is what allows the loop to run on worker
 // threads
-template <typename Accessor>
+template <bool Spread, typename Accessor>
 void reduceImpl (const Accessor &source, const ViewMap &view,
                  const std::vector<int> &margin, const Reduction what, const bool naRm,
                  const int threads, double * const out,
@@ -212,11 +244,11 @@ void reduceImpl (const Accessor &source, const ViewMap &view,
             const Offset base = view.base + margins.offset();
             const Extent n = values.size();
 
-            Accumulator a;
+            Accumulator<Spread> a;
             values.reset();
             for (Extent i=0; i<n; i++)
             {
-                a.add(source[static_cast<Extent>(base + values.offset())], i);
+                a.add(widen(source[static_cast<Extent>(base + values.offset())]), i);
                 values.next();
             }
 
@@ -262,8 +294,8 @@ Extent callCount (const std::vector<Extent> &dims, const std::vector<int> &margi
 // threads, so the interrupt is looked for between slabs of calls instead.
 // Slabbing costs one parallel launch per slab, which is only worth paying when
 // there is enough work for it to disappear into the noise
-template <typename Accessor>
-void runReduction (const Accessor &source, const ViewMap &view,
+template <bool Spread, typename Accessor>
+void runSlabs (const Accessor &source, const ViewMap &view,
                    const std::vector<int> &margin, const Reduction what, const bool naRm,
                    const int threads, double * const out)
 {
@@ -277,16 +309,27 @@ void runReduction (const Accessor &source, const ViewMap &view,
 
     if (slabs <= 1)
     {
-        reduceImpl(source, view, margin, what, naRm, threads, out, 0, nCalls);
+        reduceImpl<Spread>(source, view, margin, what, naRm, threads, out, 0, nCalls);
         return;
     }
 
     const Extent size = (nCalls + slabs - 1) / slabs;
     for (Extent from=0; from<nCalls; from+=size)
     {
-        reduceImpl(source, view, margin, what, naRm, threads, out, from, std::min(from + size, nCalls));
+        reduceImpl<Spread>(source, view, margin, what, naRm, threads, out, from, std::min(from + size, nCalls));
         Rcpp::checkUserInterrupt();
     }
+}
+
+template <typename Accessor>
+void runReduction (const Accessor &source, const ViewMap &view,
+                   const std::vector<int> &margin, const Reduction what, const bool naRm,
+                   const int threads, double * const out)
+{
+    if (what == Reduction::variance || what == Reduction::deviation)
+        runSlabs<true>(source, view, margin, what, naRm, threads, out);
+    else
+        runSlabs<false>(source, view, margin, what, naRm, threads, out);
 }
 
 } // anonymous namespace
