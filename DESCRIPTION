@@ -15,6 +15,7 @@ Depends: R (>= 4.2.0)
 Imports: Rcpp, S7 (>= 1.0.0)
 LinkingTo: Rcpp, RcppArray
 Suggests: tinytest
+SystemRequirements: C++17
 Encoding: UTF-8
 License: BSD_3_clause + file LICENCE
 URL: https://github.com/jonclayden/imply
