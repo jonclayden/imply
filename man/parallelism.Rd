@@ -14,8 +14,8 @@ canFork()
 resolveThreads(threads = NULL, options = character(0))
 }
 \arguments{
-\item{threads}{A thread count, or \code{NULL} to consult \code{getOption("imply.threads")}.
-Leaving both unset runs serially.}
+\item{threads}{A thread count, or \code{NULL} to consult
+\code{getOption("imply.threads")}. Leaving both unset runs serially.}
 
 \item{options}{Names of further options to consult, in order, before
 \code{imply.threads}. A package building on imply can pass its own option here,
