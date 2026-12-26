@@ -47,6 +47,7 @@ export(voxelSize)
 export(worldAxes)
 export(worldTransform)
 export(writeImageData)
+if (getRversion() < "4.3.0") importFrom("S7", "@")
 importFrom(Rcpp,sourceCpp)
 importFrom(stats,
   sd,
