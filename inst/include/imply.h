@@ -38,6 +38,9 @@
 //   resolveThreads   a thread count for parallelFor, from an explicit value or
 //                    R options, with a client package's own option first
 //
+//   inForkedProcess  whether this is a forked worker, where threads must not be
+//                    used; parallelFor and resolveThreads both check this
+//
 //   LocationMask     a bitset over spatial locations with O(1) rank, and the
 //   SparseAccessor   accessor that reads packed values as though dense
 //
@@ -51,6 +54,7 @@
 #include "imply/Blocks.h"
 #include "imply/View.h"
 #include "imply/Iterator.h"
+#include "imply/Fork.h"
 #include "imply/Parallel.h"
 #include "imply/Storage.h"
 #include "imply/Dispatch.h"

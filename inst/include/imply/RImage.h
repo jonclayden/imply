@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "Fork.h"
 #include "Raster.h"
 
 namespace imply {
@@ -120,7 +121,10 @@ inline RasterSpec specOf (const Rcpp::RObject &x, const Rcpp::Nullable<Rcpp::Int
 // This reads R options, so like everything else here it must be called on the
 // main thread, before work is handed to parallelFor. Any value found has to be
 // a positive integer, which is the same rule imply's R-level resolveThreads()
-// applies, since that is implemented by this function
+// applies, since that is implemented by this function.
+//
+// In a forked process the answer is always one, whatever was asked for: see
+// Fork.h
 inline int resolveThreads (SEXP threads, const std::vector<std::string> &options = std::vector<std::string>())
 {
     SEXP value = threads;
@@ -135,7 +139,7 @@ inline int resolveThreads (SEXP threads, const std::vector<std::string> &options
     const int result = Rf_asInteger(value);
     if (result == NA_INTEGER || result < 1)
         Rcpp::stop("Number of threads must be a positive integer");
-    return result;
+    return inForkedProcess() ? 1 : result;
 }
 
 } // namespace imply

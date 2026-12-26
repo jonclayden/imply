@@ -6,6 +6,7 @@
 #include <string>
 
 #include "Config.h"
+#include "Fork.h"
 
 // Config.h records what imply's own build found; a client can still define
 // HAVE_LIBDISPATCH itself to force this on regardless (there's no equivalent
@@ -68,11 +69,14 @@ inline bool parallelAvailable ()
 // way to know whether the process already owns a slice of a larger
 // allocation (a forked worker, an HPC job, a server handling concurrent
 // requests), so silently claiming every core would be the wrong default.
-// Multi-core use is opt-in, via an explicit thread count
+// Multi-core use is opt-in, via an explicit thread count.
+//
+// In a forked process there is only ever one chunk, whatever was asked for,
+// since threads are not safe to use there (see Fork.h)
 inline std::size_t chunkCount (const std::size_t items, const int threads,
                                const std::size_t minimumPerChunk = 1)
 {
-    if (items == 0 || !parallelAvailable())
+    if (items == 0 || !parallelAvailable() || inForkedProcess())
         return (items == 0 ? 0 : 1);
 
     const std::size_t requested = (threads > 0) ? static_cast<std::size_t>(threads) : 1;
