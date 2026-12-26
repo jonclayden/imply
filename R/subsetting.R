@@ -140,11 +140,9 @@ S7::method(`[`, packedImage) <- function (x, ..., drop = TRUE)
 ## Values are stored under the image's existing type and scaling. Anything
 ## they cannot represent is refused, rather than the whole image being
 ## rescaled, which would change the rounding of every other value.
-##
-## Registered by calling method<- directly, rather than with `[<-`(x) <- value
-## sugar: the sugar would create a namespace binding literally named `[<-`,
-## which R CMD check's replacement function check chokes on. See image.R
-S7::`method<-`(`[<-`, packedImage, function (x, ..., value)
+## Registered by name, as an S3 method, for the reason given in image.R
+#' @rawNamespace S3method("[<-", "imply::packedImage", assignPacked)
+assignPacked <- function (x, ..., value)
 {
     indices <- resolveIndices(x@dims, captureSubscripts(...))
     value <- recycleValue(value, length(indices$linear))
@@ -154,7 +152,7 @@ S7::`method<-`(`[<-`, packedImage, function (x, ..., value)
     x@values <- narrowAssign(x@values, x@storageType, prod(x@dims), storageIndices(x, indices$linear),
                              as.double(value), x@slope, x@intercept)
     x
-})
+}
 
 ## --- Sparse images ---------------------------------------------------------
 
@@ -174,7 +172,8 @@ S7::method(`[`, sparseImage) <- function (x, ..., drop = TRUE)
 ## stored values, which is fine for occasional edits but not for setting many
 ## values one at a time in a loop: gather them and assign once. Values are
 ## promoted to the replacement's type where that is wider, as for an array
-S7::`method<-`(`[<-`, sparseImage, function (x, ..., value)
+#' @rawNamespace S3method("[<-", "imply::sparseImage", assignSparse)
+assignSparse <- function (x, ..., value)
 {
     indices <- resolveIndices(x@dims, captureSubscripts(...))
     value <- recycleValue(value, length(indices$linear))
@@ -213,4 +212,4 @@ S7::`method<-`(`[<-`, sparseImage, function (x, ..., value)
     values[element[kept] + nElements * (rank[location[kept]] - 1) + 1] <- value[kept]
 
     rebuild(x, mask, values)
-})
+}
