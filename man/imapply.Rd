@@ -43,7 +43,8 @@ sliceApply(
 \arguments{
 \item{x}{An image or a plain array.}
 
-\item{margin}{The dimensions to retain, as for \code{\link[base:apply]{base::apply()}}.}
+\item{margin}{The dimensions to retain, by number or name, as for
+\code{\link[base:apply]{base::apply()}}.}
 
 \item{fun}{A function to apply.}
 
@@ -78,11 +79,12 @@ so \code{\link[=centre]{centre()}} is unchanged. A plain array in gives a plain 
 }
 \description{
 \code{imapply()} is a memory-efficient analogue of \code{\link[base:apply]{base::apply()}}. It gives the
-same answer, but where \code{apply()} permutes the whole array into a fresh copy
-before looping, \code{imapply()} gathers each sub-array directly through the
-stride vector. Peak memory is therefore the input plus the result, rather
-than twice the input plus the result, which matters once an image is larger
-than a comfortable fraction of memory.
+same answer, with minor exceptions described below, but where \code{apply()}
+permutes the whole array into a fresh copy before looping, \code{imapply()}
+gathers each sub-array directly through the stride vector. Peak memory is
+therefore the input plus the result, rather than twice the input plus the
+result, which matters once an image is larger than a comfortable fraction of
+memory.
 }
 \details{
 The remaining functions differ only in how much of the \emph{space} they hand to
@@ -107,3 +109,25 @@ function implies: a line \emph{runs along} its axis, whereas a slice is \emph{cu
 across} its axis. Use \code{imapply()} directly to iterate over a non-spatial
 dimension, such as applying a function to each volume in a time series.
 }
+\section{Differences from \code{apply()}}{
+
+Results are identical to those of \code{\link[base:apply]{base::apply()}}, except when \code{sum},
+\code{mean}, \code{sd}, \code{min}, \code{max}, \code{range}, \code{which.min}, \code{which.max}, \code{any} or
+\code{all} is applied to double-precision data. These are handled by
+\code{\link[=imreduce]{imreduce()}}, which is much faster when there are many sub-arrays, but
+differs from base R as follows.
+\itemize{
+\item \code{sum}, \code{mean} and \code{sd} agree with base R to within rounding error, rather
+than exactly. See \code{\link[=imreduce]{imreduce()}} for details.
+\item For a sub-array with no non-missing values, where base R behaves quirkily,
+\code{which.min} and \code{which.max} give \code{NA}. In base R they give a zero-length
+result, which generally turns the whole result into a list. Similarly,
+\code{min}, \code{max} and \code{range} give infinite values, as in base R when missing
+values are removed, but without a warning.
+\item \code{any} and \code{all} do not warn that values are being coerced to logical.
+}
+
+Wrapping the function, as in \code{function(x) mean(x)}, avoids the special
+handling and gives base R's result.
+}
+

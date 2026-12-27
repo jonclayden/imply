@@ -18,7 +18,7 @@ Key features include
 - modest dependencies, including [`Rcpp`](https://cran.r-project.org/package=Rcpp) and [`RcppArray`](https://cran.r-project.org/package=RcppArray) for the C++ back-end and [`S7`](https://cran.r-project.org/package=S7) for modern R class types;
 - three [storage representations](#image-types) — an ordinary R array, a masked sparse form, and a narrow packed form — served by **one** apply engine, so a kernel written
   once runs unchanged whichever way the data happens to be held;
-- identical results between the package's [`imapply()` function](#applying-and-reducing-functions) and `base::apply()`, but with significantly less peak memory usage, which is particularly important for large images;
+- results that match, rounding error and a few edge cases aside, between the package's [`imapply()` function](#applying-and-reducing-functions) and `base::apply()`, but with significantly less peak memory usage, which is particularly important for large images;
 - easy [parallelism](#parallelism) using the standard `parallel` package, libdispatch (a.k.a. Grand Central Dispatch) or OpenMP, plus progress reporting; and
 - a [C++ API](#c-api) exposing its core engine to other packages.
 
@@ -83,7 +83,7 @@ extent(grid)
 sameGeometry(grid, imageGeometry(c(4, 5, 6), voxelSize = c(2, 2, 2.5)))
 ```
 
-Because a `denseImage` is a plain array underneath, ordinary R operations — indexing, arithmetic, comparison — work on it directly and return a plain array, since an arbitrary index or elementwise result has no well-defined geometry of its own.
+Because a `denseImage` is a plain array underneath, ordinary R operations work on it directly. Elementwise arithmetic and comparison give another image with the same geometry, whereas indexing returns a plain array, since an arbitrary subset has no well-defined geometry of its own.
 
 ### Converting between representations
 
@@ -164,7 +164,7 @@ dim(readImageData(file, used, dim(image), as = "dense", volumes = c(1, 5)))
 
 ## Applying and reducing functions
 
-`imapply()` is the memory-efficient analogue of `apply()` from the `base` package: it gives the same answer for the same `margin`, but gathers each sub-array directly through the image's strides rather than permuting the whole array into a fresh copy first.
+`imapply()` is the memory-efficient analogue of `apply()` from the `base` package: it gives the same answer for the same `margin`, with minor exceptions (see `?imapply`), but gathers each sub-array directly through the image's strides rather than permuting the whole array into a fresh copy first.
 
 ```{r}
 totals <- imapply(image, 4, sum)
@@ -207,7 +207,7 @@ A handful of summary functions — `min`, `max`, `range`, `which.min`, `which.ma
 imreduce(image, 4, "range")
 ```
 
-`imapply()` recognises calls to the base equivalents of `min`, `max`, `range`, `which.min` and `which.max`, and routes to `imreduce()` automatically, since these are the only ones guaranteed to give the same answer either way. Arithmetic reductions like `sum()` can differ from `imapply(x, margin, sum)` very slightly, because R accumulates `sum()` and `mean()` using the `long double` type internally.
+`imapply()` recognises the base equivalents of `min`, `max`, `range`, `which.min`, `which.max`, `any`, `all`, `sum`, `mean` and `sd`, and routes them to `imreduce()` automatically for double-precision data (and, for `any` and `all`, integer and logical data). The last three can differ from the result of `apply()` very slightly, by an amount comparable to rounding error, because R accumulates using the `long double` type internally. If you need exactly the same result, wrap the function, as in `imapply(x, margin, function(v) mean(v))`.
 
 ```{r}
 identical(imapply(image, 4, max), imreduce(image, 4, "max"))
