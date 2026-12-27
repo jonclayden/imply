@@ -4,19 +4,21 @@
 #' calling back into R for each one. That matters for two reasons: there is no
 #' per-call interpreter overhead, and (since nothing touches R) the loop can
 #' run on worker threads. `imapply()` recognises the equivalent base functions
-#' and routes calls here automatically where the answer has been shown to be
-#' the same.
+#' and routes calls here automatically where the answer is the same, rounding
+#' error and a few edge cases aside; see [imapply()].
 #'
 #' Accumulation is done in double mode whatever the values are stored as, so
-#' the answer does not depend on the storage type and error does not compound
-#' with the number of values.
+#' the answer does not depend on the storage type. Nor does it depend on the
+#' number of threads.
 #'
 #' Note that for the arithmetic reductions this may not agree with the base
 #' equivalent to the last bit: R accumulates `sum()` and `mean()` in long
-#' double, which on some platforms is wider than double. Differences are of
-#' the order of `1e-16`. `imapply()` therefore routes automatically only where
-#' the answers are provably identical (`min`, `max`, `range`, `which.min` and
-#' `which.max`) and leaves the rest to be asked for deliberately.
+#' double, which on some platforms is wider than double, and `mean()` makes a
+#' second pass to refine its answer. Rounding error grows slowly with the number
+#' of values, so relative differences are typically around `1e-15` for a few
+#' dozen values, and `1e-14` for hundreds of thousands. They can be larger for a
+#' sum or mean in which positive and negative values almost cancel, but are
+#' still tiny relative to the values themselves.
 #'
 #' `"var"` is the variance of the values, as `var(as.vector(x))` would give.
 #' It is not [stats::var()] applied to a sub-array, which for a matrix returns
@@ -28,12 +30,14 @@
 #' @param what The reduction: one of `"sum"`, `"mean"`, `"min"`, `"max"`,
 #'   `"range"`, `"prod"`, `"var"`, `"sd"`, `"which.min"`, `"which.max"`,
 #'   `"any"`, `"all"` or `"countNA"`.
-#' @param na.rm Whether to ignore missing values.
+#' @param na.rm Whether to ignore missing values. `"which.min"` and
+#'   `"which.max"` always do, like their base equivalents.
 #' @param threads Number of threads, or `NULL` for the default. See
 #'   [parallelism].
 #' @return A vector or array, shaped over `margin` as [base::apply()] would
 #'   shape it. `"range"` yields two values per call, so it gains a leading
-#'   dimension.
+#'   dimension. `"which.min"` and `"which.max"` give `NA` where there is no
+#'   value that is not missing.
 #' @name imreduce
 NULL
 
@@ -102,50 +106,59 @@ registerReductions <- function ()
     invisible(NULL)
 }
 
-## Only these are routed automatically, because only these are guaranteed to
-## give bit-identical answers to base::apply(), which is a promise imapply()
-## makes and should not quietly break. They involve comparison rather than
-## arithmetic, so there is no accumulation order to differ over, and ties go
-## to the first value exactly as which.min() and which.max() do.
+## Only these are routed automatically. Those that involve comparison rather
+## than arithmetic give bit-identical answers to base::apply(), with ties going
+## to the first value exactly as which.min() and which.max() do. The exception
+## is a sub-array with no non-missing values, where base R gives a zero-length
+## position, or warns about an infinite extreme. We give NA and stay quiet, by
+## design, rather than pay to reproduce that. Likewise, any and all give base R's
+## answers, but without its warning about coercing double data to logical.
+##
+## sum, mean and sd agree only to within rounding error, because R accumulates
+## in long double, which may be wider than double, and mean() makes a second
+## pass. That is far below the noise in any image, and matching it exactly would
+## mean an interpreter call per sub-array, which is many times slower
 ##
 ## Deliberately absent:
 ##
-##   sum, prod, mean, sd  arithmetic, and R accumulates in long double. On a
-##                        platform where that is wider than double the answers
-##                        differ in the last place; ours differ from mean()
-##                        by around 1e-16 even here
+##   prod       long double also has a greater range, so a product that
+##              overflows or underflows part-way through could differ by far
+##              more than rounding error
 ##
-##   var                  not the same function at all. var() of a matrix is a
-##                        covariance matrix, whereas imreduce() gives the
-##                        variance of the values, as var(as.vector(x)) would
+##   var        not the same function at all. var() of a matrix is a
+##              covariance matrix, whereas imreduce() gives the variance of the
+##              values, as var(as.vector(x)) would
 ##
-##   any, all             base warns when coercing double data to logical, and
-##                        routing would silently swallow the warning
-##
-## All of them remain available through imreduce() itself, which is documented
+## Both remain available through imreduce() itself, which is documented
 ## as computing in double with its own accumulation order.
-exactReductions <- c("min", "max", "range", "which.min", "which.max")
+routedReductions <- c("min", "max", "range", "which.min", "which.max", "any", "all",
+                      "sum", "mean", "sd")
 
 routableReduction <- function (fun, x, extras, simplify)
 {
     if (!simplify)
         return(NULL)
-    if (length(extras) > 0L && !identical(names(extras), "na.rm"))
+    if (length(extras) > 0L && !(identical(names(extras), "na.rm") &&
+                                 (isTRUE(extras$na.rm) || isFALSE(extras$na.rm))))
         return(NULL)
 
     ## imreduce() always works in double, so routing integer or logical data
-    ## would change the type of the answer: sum() of integers is an integer,
-    ## and min() preserves its input type
+    ## would generally change the type of the answer: sum() of integers is an
+    ## integer, and min() preserves its input type. But any() and all() are
+    ## logical regardless.
+    ##
     ## A packed image is always widened to double on the way out, whatever it
     ## is stored as, so it is routable regardless
     values <- if (isPackedImage(x)) 1.0 else if (isSparseImage(x)) x@values else x
-    if (!is.double(values))
-        return(NULL)
+    candidates <- if (is.double(values)) routedReductions
+                  else if (is.integer(values) || is.logical(values)) c("any", "all")
 
-    for (name in exactReductions)
+    for (name in candidates)
     {
+        ## The position functions have no na.rm argument, so passing one is an
+        ## error, which is left to them to raise
         if (identical(fun, get(name, envir = knownReductions)))
-            return(name)
+            return(if (length(extras) > 0L && startsWith(name, "which")) NULL else name)
     }
 
     NULL

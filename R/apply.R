@@ -1,11 +1,12 @@
 #' Apply a function over an image
 #'
 #' `imapply()` is a memory-efficient analogue of [base::apply()]. It gives the
-#' same answer, but where `apply()` permutes the whole array into a fresh copy
-#' before looping, `imapply()` gathers each sub-array directly through the
-#' stride vector. Peak memory is therefore the input plus the result, rather
-#' than twice the input plus the result, which matters once an image is larger
-#' than a comfortable fraction of memory.
+#' same answer, with minor exceptions described below, but where `apply()`
+#' permutes the whole array into a fresh copy before looping, `imapply()`
+#' gathers each sub-array directly through the stride vector. Peak memory is
+#' therefore the input plus the result, rather than twice the input plus the
+#' result, which matters once an image is larger than a comfortable fraction of
+#' memory.
 #'
 #' The remaining functions differ only in how much of the *space* they hand to
 #' `fun` at a time: a single location for `voxelApply()`, a one-dimensional
@@ -28,6 +29,25 @@
 #' function implies: a line *runs along* its axis, whereas a slice is *cut
 #' across* its axis. Use `imapply()` directly to iterate over a non-spatial
 #' dimension, such as applying a function to each volume in a time series.
+#'
+#' @section Differences from `apply()`:
+#' Results are identical to those of [base::apply()], except when `sum`,
+#' `mean`, `sd`, `min`, `max`, `range`, `which.min`, `which.max`, `any` or
+#' `all` is applied to double-precision data. These are handled by
+#' [imreduce()], which is much faster when there are many sub-arrays, but
+#' differs from base R as follows.
+#'
+#' - `sum`, `mean` and `sd` agree with base R to within rounding error, rather
+#'   than exactly. See [imreduce()] for details.
+#' - For a sub-array with no non-missing values, where base R behaves quirkily,
+#'   `which.min` and `which.max` give `NA`. In base R they give a zero-length
+#'   result, which generally turns the whole result into a list. Similarly,
+#'   `min`, `max` and `range` give infinite values, as in base R when missing
+#'   values are removed, but without a warning.
+#' - `any` and `all` do not warn that values are being coerced to logical.
+#'
+#' Wrapping the function, as in `function(x) mean(x)`, avoids the special
+#' handling and gives base R's result.
 #'
 #' @param x An image or a plain array.
 #' @param margin The dimensions to retain, by number or name, as for
