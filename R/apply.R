@@ -30,7 +30,8 @@
 #' dimension, such as applying a function to each volume in a time series.
 #'
 #' @param x An image or a plain array.
-#' @param margin The dimensions to retain, as for [base::apply()].
+#' @param margin The dimensions to retain, by number or name, as for
+#'   [base::apply()].
 #' @param fun A function to apply.
 #' @param ... Further arguments to `fun`.
 #' @param simplify Whether to simplify the result to an array where possible.
@@ -64,14 +65,7 @@ imapply <- function (x, margin, fun, ..., simplify = TRUE, threads = NULL, progr
     dims <- dim(x)
     if (is.null(dims))
         dims <- length(x)
-    margin <- as.integer(margin)
-
-    if (length(margin) == 0L)
-        stop("Margin must name at least one dimension")
-    if (anyNA(margin) || any(margin < 1L) || any(margin > length(dims)))
-        stop("Margin is out of range for an array with ", length(dims), " dimensions")
-    if (anyDuplicated(margin))
-        stop("Margin contains a repeated dimension")
+    margin <- resolveMargin(margin, length(dims), dimnames(x))
 
     ## Wrapping here means the compiled loop only ever calls a function of one
     ## argument, so the call can be built once and reused
@@ -84,10 +78,6 @@ imapply <- function (x, margin, fun, ..., simplify = TRUE, threads = NULL, progr
     dimNames <- dimnames(x)
     marginNames <- if (!is.null(dimNames)) dimNames[margin] else NULL
     callNames <- if (!is.null(dimNames)) dimNames[-margin] else NULL
-    if (isAllNull(marginNames))
-        marginNames <- NULL
-    if (isAllNull(callNames))
-        callNames <- NULL
 
     ## Tested before routing, because base::apply() calls the function once on
     ## a dummy sub-array to establish the type of an empty result, and the
@@ -106,30 +96,72 @@ imapply <- function (x, margin, fun, ..., simplify = TRUE, threads = NULL, progr
 
     ## A recognised reduction is answered by the compiled kernel instead, which
     ## avoids an interpreter call per sub-array and can use worker threads. The
-    ## check is conservative, so this never changes the answer
+    ## check is conservative, so the answer changes only by rounding error, or
+    ## where a sub-array has no non-missing values, as documented
     extras <- list(...)
     routed <- routableReduction(fun, x, extras, simplify)
-    if (!is.null(routed))
-        return(imreduce(x, margin, routed, na.rm = isTRUE(extras$na.rm), threads = threads))
-
     reporter <- newProgress(progress, nCalls, progressUnit(x, dims, margin))
     if (!is.null(reporter))
         on.exit(reporter$close(), add = TRUE)
+
+    if (!is.null(routed))
+    {
+        ## The kernel cannot report as it goes, but completion is still noted
+        result <- imreduce(x, margin, routed, na.rm = isTRUE(extras$na.rm), threads = threads)
+        if (!is.null(reporter))
+            reporter$report(nCalls)
+        return(result)
+    }
 
     ## Packed and sparse images are passed through untouched, since the
     ## compiled loop reads them in place. Only a dense image needs unclassing,
     ## which avoids any chance of a method being invoked during the loop
     out <- runOverMargin(if (isDenseImage(x)) as.array(x) else x, margin, wrapped, callNames, simplify,
                          nCalls, resolveThreads(threads), reporter)
-    shapeResult(out, marginDims, marginNames, margin, simplify)
+    shapeResult(out, marginDims, marginNames, callNames, margin, simplify)
+}
+
+## The dimensions a margin refers to, by number, or by name where the
+## dimensions have names
+resolveMargin <- function (margin, nDims, dimNames)
+{
+    if (is.character(margin))
+    {
+        if (is.null(names(dimNames)))
+            stop("Margin can only be given by name for an array with named dimnames")
+        margin <- match(margin, names(dimNames))
+        if (anyNA(margin))
+            stop("Not all elements of the margin are names of dimensions")
+    }
+    margin <- as.integer(margin)
+
+    if (length(margin) == 0L)
+        stop("Margin must name at least one dimension")
+    if (anyNA(margin) || any(margin < 1L) || any(margin > nDims))
+        stop("Margin is out of range for an array with ", nDims, " dimensions")
+    if (anyDuplicated(margin))
+        stop("Margin contains a repeated dimension")
+    margin
 }
 
 isAllNull <- function (x) is.null(x) || all(vapply(x, is.null, logical(1)))
 
+## The dimension names of a result with several values per call, which lead.
+## The new dimension takes the name of the first one that was collapsed if it
+## could be the same dimension, going by the number of names each has
+leadingNames <- function (innerNames, marginNames, callNames, nMargin)
+{
+    result <- c(list(innerNames), if (is.null(marginNames)) vector("list", nMargin) else marginNames)
+    label <- names(callNames)[1L]
+    if (length(label) == 1L && nzchar(label) && length(innerNames) == length(callNames[[1L]]))
+        names(result) <- c(label, names(marginNames) %||% rep("", nMargin))
+    if (is.null(names(result)) && isAllNull(result)) NULL else result
+}
+
 ## The result-shaping rules are base::apply()'s, reproduced rather than
 ## reinvented so that the two agree exactly. In particular a run of calls that
 ## all return NULL simplifies to NULL, not to a list of NULLs
-shapeResult <- function (out, marginDims, marginNames, margin, simplify)
+shapeResult <- function (out, marginDims, marginNames, callNames, margin, simplify)
 {
     nCalls <- prod(marginDims)
     innerNames <- NULL
@@ -182,9 +214,7 @@ shapeResult <- function (out, marginDims, marginNames, margin, simplify)
         array(values, marginDims, marginNames)
     else if (total > 0L && total %% nCalls == 0L)
     {
-        allNames <- if (is.null(innerNames) && is.null(marginNames)) NULL
-                    else c(list(innerNames),
-                           if (is.null(marginNames)) rep(list(NULL), length(marginDims)) else marginNames)
+        allNames <- leadingNames(innerNames, marginNames, callNames, length(marginDims))
         array(values, c(total %/% nCalls, marginDims), allNames)
     }
     else

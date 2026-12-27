@@ -23,7 +23,8 @@
 #' a covariance matrix.
 #'
 #' @param x An image, or any array.
-#' @param margin The dimensions to retain, as for [base::apply()].
+#' @param margin The dimensions to retain, by number or name, as for
+#'   [base::apply()].
 #' @param what The reduction: one of `"sum"`, `"mean"`, `"min"`, `"max"`,
 #'   `"range"`, `"prod"`, `"var"`, `"sd"`, `"which.min"`, `"which.max"`,
 #'   `"any"`, `"all"` or `"countNA"`.
@@ -53,14 +54,7 @@ imreduce <- function (x, margin, what, na.rm = FALSE, threads = NULL)
     dims <- dim(x)
     if (is.null(dims))
         dims <- length(x)
-    margin <- as.integer(margin)
-
-    if (length(margin) == 0L)
-        stop("Margin must name at least one dimension")
-    if (anyNA(margin) || any(margin < 1L) || any(margin > length(dims)))
-        stop("Margin is out of range for an array with ", length(dims), " dimensions")
-    if (anyDuplicated(margin))
-        stop("Margin contains a repeated dimension")
+    margin <- resolveMargin(margin, length(dims), dimnames(x))
 
     nThreads <- resolveThreads(threads)
 
@@ -75,8 +69,6 @@ imreduce <- function (x, margin, what, na.rm = FALSE, threads = NULL)
     marginDims <- dims[margin]
     dimNames <- dimnames(x)
     marginNames <- if (!is.null(dimNames)) dimNames[margin] else NULL
-    if (isAllNull(marginNames))
-        marginNames <- NULL
 
     ## which.min and which.max report positions, which are whole numbers
     if (what %in% c("which.min", "which.max", "countNA"))
@@ -86,8 +78,7 @@ imreduce <- function (x, margin, what, na.rm = FALSE, threads = NULL)
 
     if (what == "range")
         return(array(values, c(2L, marginDims),
-                     if (is.null(marginNames)) NULL
-                     else c(list(NULL), marginNames)))
+                     leadingNames(NULL, marginNames, dimNames[-margin], length(marginDims))))
 
     if (length(margin) == 1L)
     {
