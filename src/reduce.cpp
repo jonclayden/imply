@@ -57,7 +57,7 @@ inline double widen (const double value) { return value; }
 inline double widen (const int value) { return (value == NA_INTEGER ? NA_REAL : static_cast<double>(value)); }
 
 // Everything accumulates in double, whatever the values were stored as, so
-// the answer does not depend on the storage type and error does not compound.
+// the answer does not depend on the storage type.
 // Only the variance needs the running mean and the sum of squared deviations
 // from it, which cost a division per value, so they are optional
 template <bool Spread>
