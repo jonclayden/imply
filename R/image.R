@@ -133,6 +133,42 @@ assignDense <- function (x, ..., value)
     denseImage(result, geometry = x@geometry)
 }
 
+## Whatever the operator and the other operand, an elementwise result is on the
+## same grid, and so is an image. Base R would keep the attributes for
+## arithmetic but not comparison, and S7 allows neither between two images.
+## Where both are images the first one's geometry is used, as for the other
+## representations
+registerDenseMethods <- function ()
+{
+    plain <- function (x) if (isDenseImage(x)) as.array(x) else x
+
+    others <- S7::new_union(S7::class_numeric, S7::class_logical, S7::class_complex)
+    for (name in binaryOperators)
+    {
+        generic <- get(name, baseenv())
+        handler <- local({
+            op <- generic
+            function (e1, e2) {
+                template <- if (isDenseImage(e1)) e1 else e2
+                result <- op(plain(e1), plain(e2))
+                ## Combining with a zero-length vector gives another
+                if (!identical(dim(result), dim(template)))
+                    return(result)
+                denseImage(result, geometry = template@geometry)
+            }
+        })
+
+        S7::`method<-`(generic, list(denseImage, denseImage), handler)
+        S7::`method<-`(generic, list(denseImage, others), handler)
+        S7::`method<-`(generic, list(others, denseImage), handler)
+    }
+
+    S7::`method<-`(base::`!`, denseImage,
+                   function (e1) denseImage(!as.array(e1), geometry = e1@geometry))
+
+    invisible(NULL)
+}
+
 S7::method(print, denseImage) <- function (x, ...)
 {
     dims <- dim(x)

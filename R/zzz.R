@@ -18,6 +18,7 @@ NULL
 .onLoad <- function (libname, pkgname)
 {
     S7::S7_on_load()
+    registerDenseMethods()
     registerSparseMethods()
     registerPackedMethods()
     registerReductions()
