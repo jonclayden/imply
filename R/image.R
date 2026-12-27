@@ -177,7 +177,7 @@ S7::method(print, denseImage) <- function (x, ...)
     cat(sprintf("Dense image: %s (%s)\n", paste(dims, collapse = " x "), typeof(x)))
     printGeometry(x@geometry)
     if (nSpatial < length(dims))
-        cat(sprintf("  Values per location: %d\n", prod(dims[-seq_len(nSpatial)])))
+        cat(sprintf("  Values per location: %d\n", prod(beyond(dims, nSpatial))))
 
     invisible(x)
 }

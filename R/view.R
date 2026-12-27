@@ -86,7 +86,7 @@ reorient <- function (x, to = 1:3)
         return(x)
 
     nDims <- length(dim(x))
-    permutation <- c(order, seq_len(nDims)[-seq_len(nSpatial)])
+    permutation <- c(order, beyond(seq_len(nDims), nSpatial))
     flips <- c(reversed, rep(FALSE, nDims - nSpatial))
     newGeometry <- permuteGeometry(geometry, order, reversed)
 

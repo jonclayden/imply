@@ -247,6 +247,10 @@ dropAxes <- function (geometry, axes)
                   orientation = orientation)
 }
 
+## The entries of a vector beyond the first n. Not x[-seq_len(n)], which is empty
+## rather than complete when n is zero
+beyond <- function (x, n) x[seq_along(x) > n]
+
 formatDims <- function (dims)
     if (length(dims) == 0L) "no dimensions" else paste(dims, collapse = " x ")
 

@@ -370,7 +370,7 @@ maskedVoxelApply <- function (x, fun, ..., mask, fill, simplify, threads, progre
     else
     {
         data <- as.array(asDense(x))
-        dim(data) <- c(nLocations, if (nSpatial < length(dims)) prod(dims[-seq_len(nSpatial)]) else 1L)
+        dim(data) <- c(nLocations, if (nSpatial < length(dims)) prod(beyond(dims, nSpatial)) else 1L)
         data <- data[index, , drop = FALSE]
         margin <- 1L
     }

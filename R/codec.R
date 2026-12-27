@@ -208,8 +208,8 @@ readImageData <- function (con, descriptor, dims, geometry = NULL, as = c("auto"
     ## Whether values are stored a volume at a time: the spatial axes first, in
     ## any order and direction among themselves, then the rest in order
     blockOrdered <- all(abs(layout[seq_len(nSpatial)]) <= nSpatial) &&
-                    isIdentityLayout(layout[-seq_len(nSpatial)] - nSpatial)
-    nVolumes <- prod(streamDims[-seq_len(nSpatial)])
+                    isIdentityLayout(beyond(layout, nSpatial) - nSpatial)
+    nVolumes <- prod(beyond(streamDims, nSpatial))
 
     blocks <- NULL
     outDims <- streamDims

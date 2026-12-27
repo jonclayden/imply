@@ -54,7 +54,7 @@ sparseImage <- S7::new_class("sparseImage",
         ## which only works while the spatial axes stay in front
         nSpatial <- spatial(self)
         if (any(abs(self@layout[seq_len(nSpatial)]) > nSpatial) ||
-            !isIdentityLayout(self@layout[-seq_len(nSpatial)] - nSpatial))
+            !isIdentityLayout(beyond(self@layout, nSpatial) - nSpatial))
             return("@layout of a sparse image may only reorder its spatial axes among themselves")
 
         if (!typeof(self@values) %in% c("logical", "integer", "double", "complex"))
@@ -84,7 +84,7 @@ sparseImage <- S7::new_class("sparseImage",
         ## so that maskedMatrix() can hand them back without copying. R would
         ## otherwise duplicate them on the way out, since they are shared with
         ## this object
-        elements <- if (spatial < nDims) prod(dim[-seq_len(spatial)]) else 1L
+        elements <- if (spatial < nDims) prod(beyond(dim, spatial)) else 1L
         if (length(values) > 0L || elements > 0L)
             dim(values) <- c(elements, length(values) %/% max(elements, 1L))
 
@@ -239,7 +239,7 @@ asMaskVector <- function (mask, spatialDims)
 }
 
 locationCount <- function (x) prod(x@geometry@dims)
-elementCount <- function (x) prod(x@dims[-seq_len(spatial(x))])
+elementCount <- function (x) prod(beyond(x@dims, spatial(x)))
 
 S7::method(dim, sparseImage) <- function (x) x@dims
 

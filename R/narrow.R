@@ -159,7 +159,7 @@ S7::method(print, packedImage) <- function (x, ...)
     cat(sprintf("Packed image: %s (%s)\n", paste(x@dims, collapse = " x "), x@storageType))
     printGeometry(x@geometry)
     if (spatial(x) < length(x@dims))
-        cat(sprintf("  Values per location: %d\n", prod(x@dims[-seq_len(spatial(x))])))
+        cat(sprintf("  Values per location: %d\n", prod(beyond(x@dims, spatial(x)))))
     if (x@slope != 1 || x@intercept != 0)
         cat(sprintf("  Scaling            : value = stored * %g + %g\n", x@slope, x@intercept))
     cat(sprintf("  Storage            : %s bytes, against %s as double\n",
