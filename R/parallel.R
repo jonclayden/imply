@@ -18,6 +18,12 @@
 #' `options(imply.threads=n)`. Leaving both unset means serial, for compiled
 #' kernels and R functions alike. Multi-core use is opt-in.
 #'
+#' Work is never divided twice. Within a forked process, whether started by this
+#' package or by something like [parallel::mclapply()], everything runs
+#' serially whatever number of threads is asked for, and `resolveThreads()`
+#' returns 1. Besides avoiding using far more cores than intended, this is a
+#' matter of safety, since threads cannot reliably be used after forking.
+#'
 #' @param threads A thread count, or `NULL` to consult
 #'   `getOption("imply.threads")`. Leaving both unset runs serially.
 #' @param options Names of further options to consult, in order, before
@@ -57,6 +63,8 @@ combineParts <- function (parts)
     if (any(failed))
         stop("Applying the function in parallel failed: ",
              conditionMessage(attr(parts[[which(failed)[1L]]], "condition")))
+    if (any(vapply(parts, is.null, NA)))
+        stop("A worker process ended without returning a result; it may have crashed or run out of memory")
 
     flat <- !vapply(parts, function (p) p$isList, NA)
     lengths <- vapply(parts, function (p) p$elementLength, numeric(1))
@@ -101,6 +109,14 @@ runOverMargin <- function (x, margin, wrapped, callNames, simplify, nCalls, thre
         function (from, to, report, every)
             applyOverMargin(x, margin, wrapped, callNames, simplify, from, to, report, every)
 
+    ## Marks the process as a worker, for the sake of compiled code that is first
+    ## loaded within it: see Fork.h. Nothing in a worker is parallelised further
+    runInWorker <- function (range)
+    {
+        Sys.setenv(IMPLY_WORKER = Sys.getpid())
+        run(range[1L], range[2L], NULL, 0)
+    }
+
     ## Around a hundred updates is smooth without the callback itself becoming
     ## part of the cost
     report <- if (is.null(progress)) NULL else progress$report
@@ -116,9 +132,7 @@ runOverMargin <- function (x, margin, wrapped, callNames, simplify, nCalls, thre
     ## Without progress there is nothing to come back for, so the whole call
     ## space goes out at once
     if (is.null(report))
-        return(combineParts(parallel::mclapply(chunks,
-            function (chunk) run(chunk[1L], chunk[2L], NULL, 0),
-            mc.cores = length(chunks))))
+        return(combineParts(parallel::mclapply(chunks, runInWorker, mc.cores = length(chunks))))
 
     ## With progress, the work is batched so the parent regains control often
     ## enough to advance the bar. Workers report nothing: they are separate
@@ -129,9 +143,7 @@ runOverMargin <- function (x, margin, wrapped, callNames, simplify, nCalls, thre
     for (batch in batches)
     {
         pieces <- rangeChunks(batch[1L], batch[2L], threads)
-        parts <- c(parts, parallel::mclapply(pieces,
-            function (piece) run(piece[1L], piece[2L], NULL, 0),
-            mc.cores = length(pieces)))
+        parts <- c(parts, parallel::mclapply(pieces, runInWorker, mc.cores = length(pieces)))
         report(batch[2L])
     }
 

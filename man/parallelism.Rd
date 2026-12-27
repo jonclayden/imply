@@ -46,4 +46,10 @@ whole image to every worker and so defeat the purpose.
 The number of threads may be given per call, or set globally with
 \code{options(imply.threads=n)}. Leaving both unset means serial, for compiled
 kernels and R functions alike. Multi-core use is opt-in.
+
+Work is never divided twice. Within a forked process, whether started by this
+package or by something like \code{\link[parallel:mclapply]{parallel::mclapply()}}, everything runs
+serially whatever number of threads is asked for, and \code{resolveThreads()}
+returns 1. Besides avoiding using far more cores than intended, this is a
+matter of safety, since threads cannot reliably be used after forking.
 }
