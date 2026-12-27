@@ -71,9 +71,12 @@ Rcpp::List calibrateStorage (std::string type, double low, double high, bool int
                               Rcpp::Named("intercept") = result.intercept);
 }
 
-// Convert native R data into narrow storage, held as a raw vector
+// Convert native R data into narrow storage, held as a raw vector. A value out
+// of range is clamped, which suits an automatic scaling, where it can only be
+// due to rounding error; or, if strict, refused
 // [[Rcpp::export]]
-Rcpp::RawVector packNarrow (Rcpp::RObject x, std::string type, double slope = 1, double intercept = 0)
+Rcpp::RawVector packNarrow (Rcpp::RObject x, std::string type, double slope = 1, double intercept = 0,
+                            bool strict = false)
 {
     const NarrowType target = narrowTypeFromName(type);
     const R_xlen_t n = Rf_xlength(x);
@@ -85,7 +88,10 @@ Rcpp::RawVector packNarrow (Rcpp::RObject x, std::string type, double slope = 1,
     Rbyte * const bytes = result.begin();
 
     double low, high;
-    narrowTypeRange(target, low, high);
+    if (strict)
+        narrowTypeUsableRange(target, low, high);
+    else
+        narrowTypeRange(target, low, high);
     const bool isInteger = narrowTypeIsInteger(target);
 
     dispatchType(x, [&](auto tag, auto *data) -> SEXP {
@@ -116,8 +122,12 @@ Rcpp::RawVector packNarrow (Rcpp::RObject x, std::string type, double slope = 1,
                     value = (static_cast<double>(raw) - intercept) / slope;
 
                     if (isInteger)
-                    {
                         value = std::nearbyint(value);
+                    if (strict && R_FINITE(static_cast<double>(raw)) && (value < low || value > high))
+                        Rcpp::stop("The value %g is outside the range of type %s under the scaling given",
+                                   static_cast<double>(raw), type);
+                    if (isInteger)
+                    {
                         if (value < low) value = low;
                         if (value > high) value = high;
                     }

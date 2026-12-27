@@ -245,8 +245,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // packNarrow
-Rcpp::RawVector packNarrow(Rcpp::RObject x, std::string type, double slope, double intercept);
-RcppExport SEXP _imply_packNarrow(SEXP xSEXP, SEXP typeSEXP, SEXP slopeSEXP, SEXP interceptSEXP) {
+Rcpp::RawVector packNarrow(Rcpp::RObject x, std::string type, double slope, double intercept, bool strict);
+RcppExport SEXP _imply_packNarrow(SEXP xSEXP, SEXP typeSEXP, SEXP slopeSEXP, SEXP interceptSEXP, SEXP strictSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -254,7 +254,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< std::string >::type type(typeSEXP);
     Rcpp::traits::input_parameter< double >::type slope(slopeSEXP);
     Rcpp::traits::input_parameter< double >::type intercept(interceptSEXP);
-    rcpp_result_gen = Rcpp::wrap(packNarrow(x, type, slope, intercept));
+    Rcpp::traits::input_parameter< bool >::type strict(strictSEXP);
+    rcpp_result_gen = Rcpp::wrap(packNarrow(x, type, slope, intercept, strict));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -694,7 +695,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_imply_strideIteratorSort", (DL_FUNC) &_imply_strideIteratorSort, 2},
     {"_imply_valueRange", (DL_FUNC) &_imply_valueRange, 1},
     {"_imply_calibrateStorage", (DL_FUNC) &_imply_calibrateStorage, 4},
-    {"_imply_packNarrow", (DL_FUNC) &_imply_packNarrow, 4},
+    {"_imply_packNarrow", (DL_FUNC) &_imply_packNarrow, 5},
     {"_imply_unpackNarrow", (DL_FUNC) &_imply_unpackNarrow, 7},
     {"_imply_narrowElements", (DL_FUNC) &_imply_narrowElements, 6},
     {"_imply_narrowAssign", (DL_FUNC) &_imply_narrowAssign, 7},

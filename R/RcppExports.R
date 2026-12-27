@@ -61,8 +61,8 @@ calibrateStorage <- function(type, low, high, integral) {
     .Call(`_imply_calibrateStorage`, type, low, high, integral)
 }
 
-packNarrow <- function(x, type, slope = 1, intercept = 0) {
-    .Call(`_imply_packNarrow`, x, type, slope, intercept)
+packNarrow <- function(x, type, slope = 1, intercept = 0, strict = FALSE) {
+    .Call(`_imply_packNarrow`, x, type, slope, intercept, strict)
 }
 
 unpackNarrow <- function(packed, type, count, slope = 1, intercept = 0, dim = NULL, layout = NULL) {

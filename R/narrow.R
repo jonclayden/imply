@@ -29,7 +29,9 @@
 #' @param type,storageType One of `"int8"`, `"uint8"`, `"int16"`, `"uint16"`,
 #'   `"int32"` or `"float32"`.
 #' @param slope,intercept Scaling applied to stored values. Chosen
-#'   automatically when not given.
+#'   automatically when not given. It is an error if a scaling given
+#'   explicitly cannot reach all of the values. If `x` is already packed with
+#'   the same type, but a different scaling is requested, it is repacked.
 #' @param values A raw vector holding the packed values.
 #' @param dims The full dimensions of the image.
 #' @param spatial,voxelSize,worldTransform,unit,geometry Image geometry, as
@@ -120,6 +122,9 @@ asPacked <- function (x, type = "float32", slope = NULL, intercept = NULL, ...)
         stop("Data containing missing values can only be packed as float32, not ", type,
              ", which would lose them")
 
+    ## An automatic scaling reaches every value, give or take rounding error at
+    ## the ends of the range, but one that was asked for might not
+    explicit <- !is.null(slope) || !is.null(intercept)
     if (is.null(slope) || is.null(intercept))
     {
         chosen <- calibrateStorage(type, summary$low, summary$high, summary$integral)
@@ -127,7 +132,7 @@ asPacked <- function (x, type = "float32", slope = NULL, intercept = NULL, ...)
         intercept <- intercept %||% chosen$intercept
     }
 
-    packedImage(values = packNarrow(values, type, slope, intercept),
+    packedImage(values = packNarrow(values, type, slope, intercept, strict = explicit),
                 storageType = type, dims = dim(image), slope = slope, intercept = intercept,
                 geometry = image@geometry)
 }
