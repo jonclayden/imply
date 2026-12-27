@@ -21,11 +21,17 @@ arrays <- list(
     withNames  = named(array(rnorm(120), c(4L, 5L, 6L))),
     zeroExtent = array(numeric(0), c(4L, 0L, 6L)))
 
+## Bare sum() and mean() are answered by compiled reductions, which match base
+## R only to within rounding error. Wrapping them prevents that, so that it is
+## the general engine that is tested here
+plainSum <- function (v, ...) sum(v, ...)
+plainMean <- function (v, ...) mean(v, ...)
+
 ## Functions chosen to exercise each branch of the result shaping: scalar,
 ## fixed-length vector, ragged, NULL, non-atomic, named, and attribute-carrying
 functions <- list(
-    sum       = sum,
-    mean      = mean,
+    sum       = plainSum,
+    mean      = plainMean,
     range     = range,
     identity  = function (v) v,
     length    = length,
@@ -81,13 +87,14 @@ expect_true(comparisons > 1000L)
 ## --- Extra arguments -------------------------------------------------------
 
 withNA <- array(c(NA, rnorm(119)), c(4L, 5L, 6L))
-expect_identical(imapply(withNA, 3, mean, na.rm = TRUE), apply(withNA, 3, mean, na.rm = TRUE))
-expect_identical(imapply(withNA, 3, mean), apply(withNA, 3, mean))
+expect_identical(imapply(withNA, 3, plainMean, na.rm = TRUE), apply(withNA, 3, plainMean, na.rm = TRUE))
+expect_identical(imapply(withNA, 3, plainMean), apply(withNA, 3, plainMean))
 expect_identical(imapply(withNA, c(1, 2), quantile, probs = 0.5, na.rm = TRUE),
                  apply(withNA, c(1, 2), quantile, probs = 0.5, na.rm = TRUE))
 
 ## A function given by name, as base::apply accepts
-expect_identical(imapply(arrays$real, 3, "sum"), apply(arrays$real, 3, "sum"))
+expect_equal(imapply(arrays$real, 3, "sum"), apply(arrays$real, 3, "sum"))
+expect_identical(imapply(arrays$real, 3, "quantile"), apply(arrays$real, 3, "quantile"))
 
 ## --- Validation ------------------------------------------------------------
 
@@ -96,6 +103,13 @@ expect_error(imapply(x, 4, sum), "out of range")
 expect_error(imapply(x, 0, sum), "out of range")
 expect_error(imapply(x, c(1, 1), sum), "repeated dimension")
 expect_error(imapply(x, integer(0), sum), "at least one dimension")
+## Margins may be given by name, where the dimensions have names
+namedDims <- array(as.double(1:24), c(2L, 3L, 4L), list(row = c("a", "b"), column = NULL, slice = NULL))
+expect_identical(imapply(namedDims, "row", plainSum), apply(namedDims, "row", plainSum))
+expect_identical(imapply(namedDims, c("slice", "row"), range), apply(namedDims, c("slice", "row"), range))
+expect_error(imapply(namedDims, "volume", sum), "names of dimensions")
+expect_error(imapply(unname(namedDims), "row", sum), "named dimnames")
+
 expect_error(imapply(x, NA_integer_, sum), "out of range")
 
 ## --- voxelApply ------------------------------------------------------------
@@ -136,8 +150,8 @@ expect_error(voxelApply(denseImage(array(0, c(4L, 5L, 6L))), mean), "nothing to 
 plain <- as.array(image)
 for (axis in 1:3)
 {
-    expect_identical(as.array(lineApply(image, sum, axis = axis)),
-                     apply(plain, seq_len(3)[-axis], sum),
+    expect_identical(as.array(lineApply(image, plainSum, axis = axis)),
+                     apply(plain, seq_len(3)[-axis], plainSum),
                      info = paste("lineApply along axis", axis))
     expect_equal(dim(lineApply(image, sum, axis = axis)), dim(image)[seq_len(3)[-axis]])
     expect_equal(lineApply(image, dim, axis = axis)[, 1, 1],
@@ -158,14 +172,14 @@ expect_equal(length(lineApply(flat, sum, axis = 1)), 5L)
 expect_equal(length(lineApply(flat, sum, axis = 2)), 4L)
 expect_equal(unique(as.vector(lineApply(flat, length, axis = 1))), 4L)
 expect_equal(unique(as.vector(lineApply(flat, length, axis = 2))), 5L)
-expect_identical(as.vector(lineApply(flat, sum, axis = 1)), apply(as.array(flat), 2, sum))
+expect_identical(as.vector(lineApply(flat, plainSum, axis = 1)), apply(as.array(flat), 2, plainSum))
 expect_null(lineApply(flat, dim, axis = 1))
 
 ## A two-dimensional image with a series at each location: the line brings its
 ## series along
 flatSeries <- denseImage(array(rnorm(4 * 5 * 7), c(4L, 5L, 7L)), spatial = 2L, voxelSize = c(1, 1))
 expect_equal(lineApply(flatSeries, dim, axis = 1)[, 1], c(4L, 7L))
-expect_identical(as.vector(lineApply(flatSeries, sum, axis = 1)), apply(as.array(flatSeries), 2, sum))
+expect_identical(as.vector(lineApply(flatSeries, plainSum, axis = 1)), apply(as.array(flatSeries), 2, plainSum))
 
 ## Results longer than one value stack on the leading dimension
 expect_equal(dim(lineApply(image, range, axis = 1)), c(2L, 5L, 6L))
@@ -174,10 +188,10 @@ expect_identical(lineApply(image, range, axis = 1), apply(plain, c(2, 3), range)
 ## Extra arguments and simplify are forwarded
 withNA <- plain
 withNA[1, 1, 1, 1] <- NA
-expect_identical(lineApply(withNA, mean, axis = 1, na.rm = TRUE),
-                 apply(withNA, c(2, 3), mean, na.rm = TRUE))
-expect_identical(lineApply(withNA, sum, axis = 1, simplify = FALSE),
-                 apply(withNA, c(2, 3), sum, simplify = FALSE))
+expect_identical(lineApply(withNA, plainMean, axis = 1, na.rm = TRUE),
+                 apply(withNA, c(2, 3), plainMean, na.rm = TRUE))
+expect_identical(lineApply(withNA, plainSum, axis = 1, simplify = FALSE),
+                 apply(withNA, c(2, 3), plainSum, simplify = FALSE))
 
 ## Plain arrays behave identically
 expect_identical(lineApply(plain, sum, axis = 2), as.array(lineApply(image, sum, axis = 2)))
@@ -191,9 +205,9 @@ expect_error(lineApply(denseImage(rnorm(10)), sum, axis = 1), "single line")
 
 ## --- sliceApply ------------------------------------------------------------
 
-expect_identical(as.vector(sliceApply(image, sum, axis = 3)), apply(as.array(image), 3, sum))
-expect_identical(as.vector(sliceApply(image, sum, axis = 1)), apply(as.array(image), 1, sum))
-expect_identical(as.vector(sliceApply(image, sum)), apply(as.array(image), 3, sum))
+expect_identical(as.vector(sliceApply(image, plainSum, axis = 3)), apply(as.array(image), 3, plainSum))
+expect_identical(as.vector(sliceApply(image, plainSum, axis = 1)), apply(as.array(image), 1, plainSum))
+expect_identical(as.vector(sliceApply(image, plainSum)), apply(as.array(image), 3, plainSum))
 
 ## Each slice arrives with the remaining dimensions intact
 expect_equal(sliceApply(image, dim, axis = 1)[, 1], c(5L, 6L, 10L))
@@ -282,7 +296,7 @@ expect_identical(geometry(sliceApply(asPacked(placed), sum, axis = 1)), geometry
 ## --- Plain arrays and images agree -----------------------------------------
 
 ## No custom class is ever required, and using one changes nothing
-expect_identical(voxelApply(as.array(image), mean), apply(as.array(image), 1:3, mean))
+expect_identical(voxelApply(as.array(image), plainMean), apply(as.array(image), 1:3, plainMean))
 expect_identical(imapply(image, 4, sum), imapply(as.array(image), 4, sum))
 expect_identical(sliceApply(as.array(image), sum, axis = 3), as.vector(sliceApply(image, sum, axis = 3)))
 
@@ -302,11 +316,35 @@ measure <- function (expr) {
     (after["Vcells", "max used"] - before["Vcells", "used"]) * 8
 }
 
-baseCost <- measure(apply(big, 3, mean))
-implyCost <- measure(imapply(big, 3, mean))
+baseCost <- measure(apply(big, 3, plainMean))
+implyCost <- measure(imapply(big, 3, plainMean))
 
 expect_true(baseCost > 1.5 * inputSize,
             info = sprintf("base::apply allocated %.2f x input", baseCost / inputSize))
 expect_true(implyCost < 1.25 * inputSize,
             info = sprintf("imapply allocated %.2f x input", implyCost / inputSize))
 expect_true(implyCost < 0.75 * baseCost)
+
+## --- Names of dimensions ---------------------------------------------------
+
+## base::apply() has particular rules for naming the dimensions of a result
+## from those of its input, which are followed whether or not the function is
+## one that gets routed to a compiled reduction
+labels <- list(c("a", "b"), c("p", "q", "r"), NULL)
+for (present in list(1:3, 1, 2, 3, c(1, 2), integer(0)))
+{
+    dimNames <- list(x = NULL, y = NULL, z = NULL)
+    dimNames[intersect(present, 1:2)] <- labels[intersect(present, 1:2)]
+    for (labelled in c(TRUE, FALSE))
+    {
+        x <- array(as.double(1:24), c(2L, 3L, 4L), if (labelled) dimNames else unname(dimNames))
+        for (margin in list(1, 2, 3, c(1, 2), c(3, 1), c(2, 3)))
+        {
+            for (fn in list(range, function (v) range(v), max, function (v) c(low = min(v), high = max(v)),
+                            function (v) v, function (v) c(v)))
+                expect_identical(imapply(x, margin, fn), apply(x, margin, fn),
+                                 info = paste("names on", paste(present, collapse = ","), "margin",
+                                              paste(margin, collapse = ","), deparse(fn)[1L]))
+        }
+    }
+}

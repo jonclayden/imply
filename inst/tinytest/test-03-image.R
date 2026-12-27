@@ -189,6 +189,44 @@ expect_equal(voxelSize(x * 2), voxelSize(x))
 expect_equal(as.vector(x * 2), as.vector(1:24) * 2)
 expect_true(isDenseImage(sqrt(x)))
 
+## Every operator behaves alike, whatever is on the other side: the values are
+## base R's, and the result is an image with the same geometry
+first <- denseImage(array(as.double(-3:4), c(2L, 2L, 2L)), voxelSize = c(2, 2, 3))
+second <- denseImage(array(as.double(8:1), c(2L, 2L, 2L)))
+for (name in imply:::binaryOperators)
+{
+    op <- get(name, baseenv())
+    for (other in list(second, as.array(second), 2, 2L, TRUE))
+    {
+        plainOther <- if (isDenseImage(other)) as.array(other) else other
+        label <- paste(name, "with", class(other)[1L], typeof(other))
+        forward <- op(first, other)
+        expect_true(isDenseImage(forward), info = label)
+        expect_identical(as.array(forward), op(as.array(first), plainOther), info = label)
+        expect_identical(geometry(forward), geometry(first), info = label)
+
+        ## With two images the first one's geometry is used
+        reverse <- op(other, first)
+        expect_identical(as.array(reverse), op(plainOther, as.array(first)), info = paste(label, "reversed"))
+        expect_identical(geometry(reverse), geometry(if (isDenseImage(other)) other else first),
+                         info = paste(label, "reversed"))
+    }
+}
+for (result in list(-first, +first, !first))
+    expect_identical(geometry(result), geometry(first))
+expect_identical(as.array(!first), !as.array(first))
+
+complexImage <- denseImage(array(1i * 1:8, c(2L, 2L, 2L)))
+expect_identical(as.array(complexImage + complexImage), as.array(complexImage) * 2)
+expect_identical(as.array(first * 1i), as.array(first) * 1i)
+expect_error(first + denseImage(array(1, c(2L, 2L))), "non-conformable")
+
+## Comparisons give images that still work as subscripts, conditions and masks
+expect_identical(first[first > 0], as.array(first)[as.array(first) > 0])
+expect_identical(which(first > 0), which(as.array(first) > 0))
+expect_equal(sum(first > 0), 4L)
+expect_equal(voxelSize(asSparse(first > 0)), c(2, 2, 3))
+
 ## Plain arrays remain acceptable everywhere: no custom class is ever required
 expect_equal(imply:::lineSums(as.array(x), 1), imply:::lineSums(x, 1))
 

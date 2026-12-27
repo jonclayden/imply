@@ -159,12 +159,18 @@ expect_identical(imapply(packedSeries, 4, sum, threads = 2L),
 
 ## The generalisation that lets a packed image be applied over also lets a
 ## sparse one be, with an absent location becoming a zero during the gather
+## Bare sum() and mean() are answered by compiled reductions, which match base
+## R only to within rounding error. Wrapping them prevents that, so that it is
+## the general engine that is tested here
+plainSum <- function (v, ...) sum(v, ...)
+plainMean <- function (v, ...) mean(v, ...)
+
 thresholded <- replace(as.array(series), abs(as.array(series)) < 1, 0)
 sparseSeries <- asSparse(denseImage(thresholded))
 
-expect_identical(imapply(sparseSeries, 4, sum), apply(thresholded, 4, sum))
-expect_identical(as.array(voxelApply(sparseSeries, mean)), apply(thresholded, 1:3, mean))
-expect_identical(as.array(lineApply(sparseSeries, sum, axis = 2)), apply(thresholded, c(1, 3), sum))
+expect_identical(imapply(sparseSeries, 4, plainSum), apply(thresholded, 4, plainSum))
+expect_identical(as.array(voxelApply(sparseSeries, plainMean)), apply(thresholded, 1:3, plainMean))
+expect_identical(as.array(lineApply(sparseSeries, plainSum, axis = 2)), apply(thresholded, c(1, 3), plainSum))
 expect_identical(imapply(sparseSeries, 4, sum, threads = 2L),
                  imapply(sparseSeries, 4, sum, threads = 1L))
 

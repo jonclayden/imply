@@ -53,6 +53,12 @@ expect_identical(result, plain)
 expect_true(any(nzchar(output)))
 expect_true(any(grepl("100%", output, fixed = TRUE)))
 
+## A function answered by a compiled reduction reports only its completion
+r <- recorder()
+expect_identical(imapply(x, 3, sum, progress = r$fn), imapply(x, 3, sum))
+expect_identical(as.numeric(r$seen()), as.numeric(r$totals()))
+expect_equal(length(r$seen()), 1L)
+
 expect_error(imapply(x, 3, sum, progress = "yes"), "TRUE, FALSE, or a function")
 expect_error(imapply(x, 3, sum, progress = 1:3), "TRUE, FALSE, or a function")
 

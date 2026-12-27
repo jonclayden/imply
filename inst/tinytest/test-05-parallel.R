@@ -112,8 +112,14 @@ expect_identical(imply:::permuteView(x, c(3, 1, 4, 2), forceDynamic = TRUE, thre
 set.seed(2)
 y <- array(rnorm(12 * 13 * 20), c(12L, 13L, 20L))
 
+## Bare sum() and mean() are answered by compiled reductions, which match base
+## R only to within rounding error. Wrapping them prevents that, so that it is
+## the general engine that is tested here
+plainSum <- function (v, ...) sum(v, ...)
+plainMean <- function (v, ...) mean(v, ...)
+
 functions <- list(
-    scalar    = mean,
+    scalar    = plainMean,
     vector    = range,
     ragged    = function (v) seq_len(1L + (round(abs(sum(v))) %% 3L)),
     mixedType = function (v) if (mean(v) > 0) 1L else 2.5,
@@ -136,26 +142,61 @@ for (name in names(functions))
 }
 
 ## simplify = FALSE, which forces the list path in every worker
-expect_identical(imapply(y, 3, mean, threads = 2L, simplify = FALSE),
-                 apply(y, 3, mean, simplify = FALSE))
+expect_identical(imapply(y, 3, plainMean, threads = 2L, simplify = FALSE),
+                 apply(y, 3, plainMean, simplify = FALSE))
 
 ## Extra arguments survive the trip to a worker
 withNA <- y
 withNA[1, 1, 1] <- NA
-expect_identical(imapply(withNA, 3, mean, na.rm = TRUE, threads = 2L),
-                 apply(withNA, 3, mean, na.rm = TRUE))
+expect_identical(imapply(withNA, 3, plainMean, na.rm = TRUE, threads = 2L),
+                 apply(withNA, 3, plainMean, na.rm = TRUE))
 
 ## The wrappers pass the thread count through
 image <- denseImage(array(rnorm(6 * 7 * 8 * 5), c(6L, 7L, 8L, 5L)))
-expect_identical(voxelApply(image, mean, threads = 2L), voxelApply(image, mean, threads = 1L))
-expect_identical(lineApply(image, sum, axis = 1, threads = 2L), lineApply(image, sum, axis = 1, threads = 1L))
-expect_identical(sliceApply(image, sum, axis = 3, threads = 2L), sliceApply(image, sum, axis = 3, threads = 1L))
-expect_true(isDenseImage(voxelApply(image, mean, threads = 2L)))
+expect_identical(voxelApply(image, plainMean, threads = 2L), voxelApply(image, plainMean, threads = 1L))
+expect_identical(lineApply(image, plainSum, axis = 1, threads = 2L), lineApply(image, plainSum, axis = 1, threads = 1L))
+expect_identical(sliceApply(image, plainSum, axis = 3, threads = 2L), sliceApply(image, plainSum, axis = 3, threads = 1L))
+expect_true(isDenseImage(voxelApply(image, plainMean, threads = 2L)))
 
 ## The option applies to the apply verbs too
-options(imply.threads = 2L)
-expect_identical(imapply(y, 3, mean), apply(y, 3, mean))
-options(imply.threads = old)
+old <- options(imply.threads = 2L)
+expect_identical(imapply(y, 3, plainMean), apply(y, 3, plainMean))
+options(old)
+
+## --- Nesting ---------------------------------------------------------------
+
+## A forked worker is already one share of the work, and the threading backends
+## cannot be relied on after a fork (libdispatch crashes), so everything within
+## one is serial, whether the thread count is inherited or explicit
+if (canFork())
+{
+    old <- options(imply.threads = 2L)
+    nested <- sliceApply(image, function (s) imreduce(s, 1, "sum")[1L])
+    expect_identical(sliceApply(image, function (s) imapply(s, 1, max)[1L]),
+                     sliceApply(image, function (s) imapply(s, 1, max)[1L], threads = 1L))
+    explicit <- sliceApply(image, function (s) imreduce(s, 1, "sum", threads = 2L)[1L])
+    options(old)
+
+    expect_identical(nested, sliceApply(image, function (s) imreduce(s, 1, "sum")[1L]))
+    expect_identical(explicit, nested)
+
+    ## A worker does not fork again
+    processes <- imapply(y, 3, function (s) length(unique(imapply(s, 1, function (v) Sys.getpid(), threads = 2L))),
+                         threads = 2L)
+    expect_true(all(processes == 1L))
+
+    ## The same goes for a fork that imply did not make itself
+    counts <- parallel::mclapply(1:2, function (i) c(resolveThreads(2L), imply:::chunkPartition(1000, 2)), mc.cores = 2L)
+    expect_equal(counts, list(c(1, 1), c(1, 1)))
+    expect_equal(resolveThreads(2L), 2L)
+
+    ## A worker that dies is reported as such
+    main <- Sys.getpid()
+    expect_error(suppressWarnings(imapply(y, 3, function (v) {
+        if (Sys.getpid() != main) tools::pskill(Sys.getpid(), tools::SIGKILL)
+        1
+    }, threads = 2L)), "worker process")
+}
 
 ## --- Partial ranges --------------------------------------------------------
 
