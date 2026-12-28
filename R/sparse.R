@@ -18,8 +18,9 @@
 #' values are promoted to a wider replacement type.
 #'
 #' @param x An image or array.
-#' @param ... Further arguments to `sparseImage()`.
-#' @param mask A raw vector of one bit per location, or a logical vector.
+#' @param ... Further arguments to [denseImage()], giving the geometry. If `x` is
+#'   already an image, these modify its geometry.
+#' @param mask A raw vector of one bit per location, or a logical vector or array.
 #' @param values Packed values, in location order.
 #' @param dim The full dimensions of the image.
 #' @param spatial,voxelSize,worldTransform,unit,geometry Image geometry, as
@@ -110,7 +111,7 @@ isSparseImage <- function (x) S7::S7_inherits(x, sparseImage)
 asSparse <- function (x, ...)
 {
     if (isSparseImage(x))
-        return(x)
+        return(if (...length() > 0L) adjustGeometry(x, ...) else x)
 
     image <- asDense(x, ...)
     packed <- denseToSparse(as.array(image), spatial(image))

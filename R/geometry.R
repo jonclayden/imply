@@ -224,6 +224,30 @@ resolveGeometry <- function (dims, spatial = NULL, voxelSize = NULL, worldTransf
     do.call(S7::set_props, c(list(from), changes))
 }
 
+## Applies the geometry arguments of denseImage() to an existing image, whatever
+## its class. Changing only the number of spatial dimensions keeps the sizes of
+## the axes that remain spatial, and gives any new ones unit size
+adjustGeometry <- function (x, voxelSize = NULL, worldTransform = NULL, spatial = NULL, unit = NULL, geometry = NULL)
+{
+    from <- geometry
+    if (is.null(from))
+    {
+        from <- x@geometry
+        if (!is.null(spatial) && isTRUE(spatial >= 0 && spatial <= length(dim(x))))
+            from <- S7::set_props(from, dims = dim(x)[seq_len(spatial)],
+                                  voxelSize = c(from@voxelSize, rep(1, length(dim(x))))[seq_len(spatial)])
+    }
+    adjusted <- resolveGeometry(dim(x), spatial, voxelSize, worldTransform, unit, from)
+
+    ## A sparse image is packed by location, so it has to be repacked if what
+    ## counts as a location changes
+    if (isSparseImage(x) && length(adjusted@dims) != spatial(x))
+        return(asSparse(denseImage(as.array(x), geometry = adjusted)))
+
+    x@geometry <- adjusted
+    x
+}
+
 ## Removes spatial axes from a geometry, keeping the rest in order. A location
 ## in the result stands for a whole line or plane across the dropped axes, so
 ## it is placed at the centre of that line or plane. The columns of the rigid

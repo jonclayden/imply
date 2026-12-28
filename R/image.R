@@ -29,7 +29,8 @@
 #'   whatever is not specified explicitly. Its grid must match the leading
 #'   dimensions of the data.
 #' @param x An image.
-#' @param ... Further arguments to `denseImage()`.
+#' @param ... Further arguments to `denseImage()`. If `x` is already an image,
+#'   these modify its geometry.
 #' @return An object of S7 class `denseImage` representing a dense image, with
 #'   a `geometry` property holding its [imageGeometry][geometry].
 #' @name denseImage
@@ -88,14 +89,11 @@ asDense <- function (x, ...)
 {
     ## Unpacks whichever of the compact representations it is given, so a
     ## caller that just wants ordinary values need not ask which one it has.
-    if (isDenseImage(x))
-        return (x)
-    else if (isPackedImage(x))
-        return(denseImage(as.array(x), geometry = x@geometry))
-    else if (isSparseImage(x))
-        return(denseImage(as.array(x), geometry = x@geometry))
-    else
+    if (!isImage(x))
         return(denseImage(x, ...))
+    if (!isDenseImage(x))
+        x <- denseImage(as.array(x), geometry = x@geometry)
+    if (...length() > 0L) adjustGeometry(x, ...) else x
 }
 
 ## S7 objects are not subsettable by default, so without these methods an image

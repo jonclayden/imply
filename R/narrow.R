@@ -39,7 +39,8 @@
 #' @param layout How the image's axes map onto the order of `values`, as
 #'   described for [storageLayout()]. The default is the identity, meaning
 #'   that `values` are in the image's own axis order.
-#' @param ... Further arguments to `denseImage()`.
+#' @param ... Further arguments to [denseImage()], giving the geometry. If `x` is
+#'   already an image, these modify its geometry.
 #' @return An object of S7 class `packedImage` representing an image using a
 #'   narrow, packed data representation, with properties corresponding to the
 #'   arguments listed above.
@@ -106,8 +107,12 @@ isPackedImage <- function (x) S7::S7_inherits(x, packedImage)
 #' @export
 asPacked <- function (x, type = "float32", slope = NULL, intercept = NULL, ...)
 {
-    if (isPackedImage(x) && identical(x@storageType, type))
-        return(x)
+    type <- match.arg(type, storageTypes)
+
+    ## Nothing needs repacking if only the geometry is to change
+    if (isPackedImage(x) && x@storageType == type &&
+        (is.null(slope) || isTRUE(slope == x@slope)) && (is.null(intercept) || isTRUE(intercept == x@intercept)))
+        return(if (...length() > 0L) adjustGeometry(x, ...) else x)
 
     image <- asDense(x, ...)
     values <- as.array(image)
@@ -115,7 +120,6 @@ asPacked <- function (x, type = "float32", slope = NULL, intercept = NULL, ...)
     if (!typeof(values) %in% c("logical", "integer", "double"))
         stop("Only logical, integer and double data can be packed, not ", typeof(values))
 
-    type <- match.arg(type, storageTypes)
     summary <- valueRange(values)
 
     if (summary$missing && type != "float32")
