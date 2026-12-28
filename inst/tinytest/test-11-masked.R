@@ -117,6 +117,59 @@ expect_equal(as.array(voxelApply(packed, function (v) mean(v), mask = brain)),
 half <- brain & (slice.index(brain, 3) <= 3)
 expect_equal(sum(voxelApply(packed, function (v) 1, mask = half)), sum(half))
 
+## Whatever the representation, layout or number of threads, the function is given
+## just what it would be without a mask, including any dimensions and names, and so
+## the results within the mask are the same
+local({
+    dims <- c(4L, 3L, 5L, 2L, 3L)
+    names <- list(NULL, NULL, NULL, c("a", "b"), c("x", "y", "z"))
+    region <- array(seq_len(60) %% 7 %in% c(0, 3, 4), dims[1:3])
+    plain <- array(as.double(seq_len(prod(dims))), dims, names)
+    plain[rep(array(seq_len(60) %% 5 == 0, dims[1:3]), 6)] <- 0
+    dense <- denseImage(plain)
+    describe <- function (v) sum(v * seq_along(v)) + 1000 * length(dim(v)) + 1e5 * length(unlist(dimnames(v)))
+
+    images <- list(plain = plain, dense = dense, sparse = asSparse(dense), own = asSparse(dense * as.vector(region)),
+                   packed = asPacked(dense, "float32"), scaled = asPacked(dense, "int16"),
+                   whole = asPacked(denseImage(array(seq_len(prod(dims)), dims)), "int16"))
+    for (name in names(images))
+    {
+        x <- images[[name]]
+        for (f in list(describe, sum, max, any, function (v) v[1:2]))
+        {
+            whole <- as.array(voxelApply(x, f))
+            many <- length(dim(whole)) == 4L
+            for (threads in 1:2)
+            {
+                masked <- as.array(voxelApply(x, f, mask = region, fill = 0, threads = threads))
+                expect_equal(dim(masked), dim(whole), info = name)
+                keep <- if (many) rep(as.vector(region), each = 2L) else as.vector(region)
+                expect_equal(as.vector(masked)[keep], as.vector(whole)[keep], info = name)
+                expect_true(all(as.vector(masked)[!keep] == 0), info = name)
+            }
+        }
+    }
+})
+
+## A masked call needs memory for the selection, not for the whole image
+local({
+    dims <- c(50L, 50L, 20L, 40L)
+    dense <- denseImage(array(as.double(seq_len(prod(dims))), dims))
+    few <- array(seq_len(prod(dims[1:3])) %% 50 == 0, dims[1:3])
+    used <- function (x)
+    {
+        force(x)
+        gc(full = TRUE)
+        before <- gc(reset = TRUE, full = TRUE)
+        voxelApply(x, function (v) v[1L], mask = few, threads = 1L)
+        8 * (gc()["Vcells", "max used"] - before["Vcells", "used"])
+    }
+    whole <- 8 * prod(dims)
+    expect_true(used(dense) < whole / 4)
+    expect_true(used(asPacked(dense, "float32")) < whole / 4)
+    expect_true(used(asSparse(dense)) < whole / 4)
+})
+
 expect_error(voxelApply(image, mean, mask = array(TRUE, c(2L, 2L))), "one element per spatial location")
 expect_error(voxelApply(image, mean, mask = array(NA, spatialDims)), "must not contain missing")
 expect_error(voxelApply(image, mean, mask = array(FALSE, spatialDims)), "selects no locations")
