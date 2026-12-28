@@ -66,7 +66,9 @@
 #'   spatial dimensions, an image, or `NULL` for none; see [asMaskVector()].
 #'   Locations outside it are not visited at all, and the values there are not
 #'   unpacked if the image is packed or sparse.
-#' @param fill The value given to locations outside `mask`.
+#' @param fill The value given to locations outside `mask`. If the mask selects
+#'   nothing, `fun` is not called, and the result has this value everywhere, with
+#'   a single value per location.
 #' @return For `imapply()`, as [base::apply()]. For `voxelApply()`,
 #'   `lineApply()` and `sliceApply()` applied to an image, a dense image when
 #'   the function returns a single value per location, line or slice,
@@ -380,10 +382,23 @@ maskedVoxelApply <- function (x, fun, ..., mask, fill, simplify, threads, progre
     selected <- asMaskVector(mask, spatialDims)
     index <- which(selected)
 
-    if (length(index) == 0L)
-        stop("Mask selects no locations")
-
     fun <- match.fun(fun)
+
+    ## A single value per location is an image if its type allows
+    asResult <- function (values)
+    {
+        dim(values) <- spatialDims
+        if (isImage(x) && typeof(values) %in% c("logical", "integer", "double", "complex"))
+            denseImage(values, geometry = x)
+        else
+            values
+    }
+
+    ## With nothing selected the function is never called, so there is no way to
+    ## know what it would return. One value per location is the usual case
+    if (length(index) == 0L)
+        return(if (simplify) asResult(rep_len(fill, nLocations)) else list())
+
     wrapped <- function (v) fun(v, ...)
     result <- applyMargins(x, seq_len(nSpatial), fun, wrapped, list(...), simplify, threads, progress,
                            selected = as.double(index))
@@ -397,12 +412,7 @@ maskedVoxelApply <- function (x, fun, ..., mask, fill, simplify, threads, progre
     full[, index] <- result
 
     if (perLocation == 1L)
-    {
-        dim(full) <- spatialDims
-        if (isImage(x) && typeof(full) %in% c("logical", "integer", "double", "complex"))
-            return(denseImage(full, geometry = x))
-        return(full)
-    }
+        return(asResult(full))
 
     dim(full) <- c(perLocation, spatialDims)
     full

@@ -64,7 +64,9 @@ spatial dimensions, an image, or \code{NULL} for none; see \code{\link[=asMaskVe
 Locations outside it are not visited at all, and the values there are not
 unpacked if the image is packed or sparse.}
 
-\item{fill}{The value given to locations outside \code{mask}.}
+\item{fill}{The value given to locations outside \code{mask}. If the mask selects
+nothing, \code{fun} is not called, and the result has this value everywhere, with
+a single value per location.}
 
 \item{axis}{For \code{lineApply()}, the axis lines run along; for \code{sliceApply()},
 the axis slices cut across.}

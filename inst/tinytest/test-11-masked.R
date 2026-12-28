@@ -172,8 +172,24 @@ local({
 
 expect_error(voxelApply(image, mean, mask = array(TRUE, c(2L, 2L))), "one element per spatial location")
 expect_error(voxelApply(image, mean, mask = array(NA, spatialDims)), "must not contain missing")
-expect_error(voxelApply(image, mean, mask = array(FALSE, spatialDims)), "selects no locations")
 expect_error(voxelApply(image, mean, mask = "brain"), "logical array")
+
+## --- Empty masks -----------------------------------------------------------
+
+## The function is not called, and the result is an image of the fill value
+nowhere <- array(FALSE, spatialDims)
+for (x in list(image, packed, asPacked(image, "float32")))
+{
+    empty <- voxelApply(x, function (v) stop("Should not be called"), mask = nowhere, fill = -1)
+    expect_true(isDenseImage(empty))
+    expect_equal(as.array(empty), array(-1, spatialDims))
+    expect_equal(worldTransform(empty), worldTransform(image))
+}
+expect_equal(as.array(voxelApply(image, mean, mask = nowhere)), array(0, spatialDims))
+expect_true(all(is.na(as.array(voxelApply(image, mean, mask = nowhere, fill = NA)))))
+expect_identical(voxelApply(as.array(image), mean, mask = nowhere), array(0, spatialDims))
+expect_identical(voxelApply(image, mean, mask = nowhere, simplify = FALSE), list())
+expect_silent(voxelApply(image, mean, mask = nowhere, threads = 2L, progress = TRUE))
 
 ## --- Interaction with the other arguments ----------------------------------
 
