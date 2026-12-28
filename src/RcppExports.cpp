@@ -12,8 +12,8 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
 // applyOverMargin
-Rcpp::List applyOverMargin(Rcpp::RObject x, Rcpp::IntegerVector margin, Rcpp::Function fun, Rcpp::Nullable<Rcpp::List> callNames, bool simplify, double from, double to, Rcpp::Nullable<Rcpp::Function> progress, double reportEvery);
-RcppExport SEXP _imply_applyOverMargin(SEXP xSEXP, SEXP marginSEXP, SEXP funSEXP, SEXP callNamesSEXP, SEXP simplifySEXP, SEXP fromSEXP, SEXP toSEXP, SEXP progressSEXP, SEXP reportEverySEXP) {
+Rcpp::List applyOverMargin(Rcpp::RObject x, Rcpp::IntegerVector margin, Rcpp::Function fun, Rcpp::Nullable<Rcpp::List> callNames, bool simplify, double from, double to, Rcpp::Nullable<Rcpp::Function> progress, double reportEvery, Rcpp::Nullable<Rcpp::NumericVector> selected);
+RcppExport SEXP _imply_applyOverMargin(SEXP xSEXP, SEXP marginSEXP, SEXP funSEXP, SEXP callNamesSEXP, SEXP simplifySEXP, SEXP fromSEXP, SEXP toSEXP, SEXP progressSEXP, SEXP reportEverySEXP, SEXP selectedSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -26,13 +26,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type to(toSEXP);
     Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::Function> >::type progress(progressSEXP);
     Rcpp::traits::input_parameter< double >::type reportEvery(reportEverySEXP);
-    rcpp_result_gen = Rcpp::wrap(applyOverMargin(x, margin, fun, callNames, simplify, from, to, progress, reportEvery));
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::NumericVector> >::type selected(selectedSEXP);
+    rcpp_result_gen = Rcpp::wrap(applyOverMargin(x, margin, fun, callNames, simplify, from, to, progress, reportEvery, selected));
     return rcpp_result_gen;
 END_RCPP
 }
 // applyOverMarginPacked
-Rcpp::List applyOverMarginPacked(Rcpp::RawVector values, std::string type, Rcpp::IntegerVector dim, Rcpp::IntegerVector margin, Rcpp::Function fun, double slope, double intercept, Rcpp::Nullable<Rcpp::List> callNames, bool simplify, double from, double to, Rcpp::Nullable<Rcpp::Function> progress, double reportEvery, SEXP layout);
-RcppExport SEXP _imply_applyOverMarginPacked(SEXP valuesSEXP, SEXP typeSEXP, SEXP dimSEXP, SEXP marginSEXP, SEXP funSEXP, SEXP slopeSEXP, SEXP interceptSEXP, SEXP callNamesSEXP, SEXP simplifySEXP, SEXP fromSEXP, SEXP toSEXP, SEXP progressSEXP, SEXP reportEverySEXP, SEXP layoutSEXP) {
+Rcpp::List applyOverMarginPacked(Rcpp::RawVector values, std::string type, Rcpp::IntegerVector dim, Rcpp::IntegerVector margin, Rcpp::Function fun, double slope, double intercept, Rcpp::Nullable<Rcpp::List> callNames, bool simplify, double from, double to, Rcpp::Nullable<Rcpp::Function> progress, double reportEvery, SEXP layout, Rcpp::Nullable<Rcpp::NumericVector> selected);
+RcppExport SEXP _imply_applyOverMarginPacked(SEXP valuesSEXP, SEXP typeSEXP, SEXP dimSEXP, SEXP marginSEXP, SEXP funSEXP, SEXP slopeSEXP, SEXP interceptSEXP, SEXP callNamesSEXP, SEXP simplifySEXP, SEXP fromSEXP, SEXP toSEXP, SEXP progressSEXP, SEXP reportEverySEXP, SEXP layoutSEXP, SEXP selectedSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -50,13 +51,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::Function> >::type progress(progressSEXP);
     Rcpp::traits::input_parameter< double >::type reportEvery(reportEverySEXP);
     Rcpp::traits::input_parameter< SEXP >::type layout(layoutSEXP);
-    rcpp_result_gen = Rcpp::wrap(applyOverMarginPacked(values, type, dim, margin, fun, slope, intercept, callNames, simplify, from, to, progress, reportEvery, layout));
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::NumericVector> >::type selected(selectedSEXP);
+    rcpp_result_gen = Rcpp::wrap(applyOverMarginPacked(values, type, dim, margin, fun, slope, intercept, callNames, simplify, from, to, progress, reportEvery, layout, selected));
     return rcpp_result_gen;
 END_RCPP
 }
 // applyOverMarginSparse
-Rcpp::List applyOverMarginSparse(Rcpp::RawVector mask, Rcpp::RObject values, Rcpp::IntegerVector dim, int spatial, Rcpp::IntegerVector margin, Rcpp::Function fun, Rcpp::Nullable<Rcpp::List> callNames, bool simplify, double from, double to, Rcpp::Nullable<Rcpp::Function> progress, double reportEvery, SEXP layout);
-RcppExport SEXP _imply_applyOverMarginSparse(SEXP maskSEXP, SEXP valuesSEXP, SEXP dimSEXP, SEXP spatialSEXP, SEXP marginSEXP, SEXP funSEXP, SEXP callNamesSEXP, SEXP simplifySEXP, SEXP fromSEXP, SEXP toSEXP, SEXP progressSEXP, SEXP reportEverySEXP, SEXP layoutSEXP) {
+Rcpp::List applyOverMarginSparse(Rcpp::RawVector mask, Rcpp::RObject values, Rcpp::IntegerVector dim, int spatial, Rcpp::IntegerVector margin, Rcpp::Function fun, Rcpp::Nullable<Rcpp::List> callNames, bool simplify, double from, double to, Rcpp::Nullable<Rcpp::Function> progress, double reportEvery, SEXP layout, Rcpp::Nullable<Rcpp::NumericVector> selected);
+RcppExport SEXP _imply_applyOverMarginSparse(SEXP maskSEXP, SEXP valuesSEXP, SEXP dimSEXP, SEXP spatialSEXP, SEXP marginSEXP, SEXP funSEXP, SEXP callNamesSEXP, SEXP simplifySEXP, SEXP fromSEXP, SEXP toSEXP, SEXP progressSEXP, SEXP reportEverySEXP, SEXP layoutSEXP, SEXP selectedSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -73,7 +75,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::Function> >::type progress(progressSEXP);
     Rcpp::traits::input_parameter< double >::type reportEvery(reportEverySEXP);
     Rcpp::traits::input_parameter< SEXP >::type layout(layoutSEXP);
-    rcpp_result_gen = Rcpp::wrap(applyOverMarginSparse(mask, values, dim, spatial, margin, fun, callNames, simplify, from, to, progress, reportEvery, layout));
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::NumericVector> >::type selected(selectedSEXP);
+    rcpp_result_gen = Rcpp::wrap(applyOverMarginSparse(mask, values, dim, spatial, margin, fun, callNames, simplify, from, to, progress, reportEvery, layout, selected));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -455,8 +458,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // reduceOverMargin
-Rcpp::NumericVector reduceOverMargin(Rcpp::RObject x, Rcpp::IntegerVector margin, std::string what, bool naRm, int threads);
-RcppExport SEXP _imply_reduceOverMargin(SEXP xSEXP, SEXP marginSEXP, SEXP whatSEXP, SEXP naRmSEXP, SEXP threadsSEXP) {
+Rcpp::NumericVector reduceOverMargin(Rcpp::RObject x, Rcpp::IntegerVector margin, std::string what, bool naRm, int threads, Rcpp::Nullable<Rcpp::NumericVector> selected);
+RcppExport SEXP _imply_reduceOverMargin(SEXP xSEXP, SEXP marginSEXP, SEXP whatSEXP, SEXP naRmSEXP, SEXP threadsSEXP, SEXP selectedSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -465,13 +468,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< std::string >::type what(whatSEXP);
     Rcpp::traits::input_parameter< bool >::type naRm(naRmSEXP);
     Rcpp::traits::input_parameter< int >::type threads(threadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(reduceOverMargin(x, margin, what, naRm, threads));
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::NumericVector> >::type selected(selectedSEXP);
+    rcpp_result_gen = Rcpp::wrap(reduceOverMargin(x, margin, what, naRm, threads, selected));
     return rcpp_result_gen;
 END_RCPP
 }
 // reduceOverMarginPacked
-Rcpp::NumericVector reduceOverMarginPacked(Rcpp::RawVector values, std::string type, Rcpp::IntegerVector dim, Rcpp::IntegerVector margin, std::string what, double slope, double intercept, bool naRm, int threads, SEXP layout);
-RcppExport SEXP _imply_reduceOverMarginPacked(SEXP valuesSEXP, SEXP typeSEXP, SEXP dimSEXP, SEXP marginSEXP, SEXP whatSEXP, SEXP slopeSEXP, SEXP interceptSEXP, SEXP naRmSEXP, SEXP threadsSEXP, SEXP layoutSEXP) {
+Rcpp::NumericVector reduceOverMarginPacked(Rcpp::RawVector values, std::string type, Rcpp::IntegerVector dim, Rcpp::IntegerVector margin, std::string what, double slope, double intercept, bool naRm, int threads, SEXP layout, Rcpp::Nullable<Rcpp::NumericVector> selected);
+RcppExport SEXP _imply_reduceOverMarginPacked(SEXP valuesSEXP, SEXP typeSEXP, SEXP dimSEXP, SEXP marginSEXP, SEXP whatSEXP, SEXP slopeSEXP, SEXP interceptSEXP, SEXP naRmSEXP, SEXP threadsSEXP, SEXP layoutSEXP, SEXP selectedSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -485,13 +489,14 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type naRm(naRmSEXP);
     Rcpp::traits::input_parameter< int >::type threads(threadsSEXP);
     Rcpp::traits::input_parameter< SEXP >::type layout(layoutSEXP);
-    rcpp_result_gen = Rcpp::wrap(reduceOverMarginPacked(values, type, dim, margin, what, slope, intercept, naRm, threads, layout));
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::NumericVector> >::type selected(selectedSEXP);
+    rcpp_result_gen = Rcpp::wrap(reduceOverMarginPacked(values, type, dim, margin, what, slope, intercept, naRm, threads, layout, selected));
     return rcpp_result_gen;
 END_RCPP
 }
 // reduceOverMarginSparse
-Rcpp::NumericVector reduceOverMarginSparse(Rcpp::RawVector mask, Rcpp::RObject values, Rcpp::IntegerVector dim, int spatial, Rcpp::IntegerVector margin, std::string what, bool naRm, int threads, SEXP layout);
-RcppExport SEXP _imply_reduceOverMarginSparse(SEXP maskSEXP, SEXP valuesSEXP, SEXP dimSEXP, SEXP spatialSEXP, SEXP marginSEXP, SEXP whatSEXP, SEXP naRmSEXP, SEXP threadsSEXP, SEXP layoutSEXP) {
+Rcpp::NumericVector reduceOverMarginSparse(Rcpp::RawVector mask, Rcpp::RObject values, Rcpp::IntegerVector dim, int spatial, Rcpp::IntegerVector margin, std::string what, bool naRm, int threads, SEXP layout, Rcpp::Nullable<Rcpp::NumericVector> selected);
+RcppExport SEXP _imply_reduceOverMarginSparse(SEXP maskSEXP, SEXP valuesSEXP, SEXP dimSEXP, SEXP spatialSEXP, SEXP marginSEXP, SEXP whatSEXP, SEXP naRmSEXP, SEXP threadsSEXP, SEXP layoutSEXP, SEXP selectedSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -504,7 +509,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type naRm(naRmSEXP);
     Rcpp::traits::input_parameter< int >::type threads(threadsSEXP);
     Rcpp::traits::input_parameter< SEXP >::type layout(layoutSEXP);
-    rcpp_result_gen = Rcpp::wrap(reduceOverMarginSparse(mask, values, dim, spatial, margin, what, naRm, threads, layout));
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::NumericVector> >::type selected(selectedSEXP);
+    rcpp_result_gen = Rcpp::wrap(reduceOverMarginSparse(mask, values, dim, spatial, margin, what, naRm, threads, layout, selected));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -680,9 +686,9 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_imply_applyOverMargin", (DL_FUNC) &_imply_applyOverMargin, 9},
-    {"_imply_applyOverMarginPacked", (DL_FUNC) &_imply_applyOverMarginPacked, 14},
-    {"_imply_applyOverMarginSparse", (DL_FUNC) &_imply_applyOverMarginSparse, 13},
+    {"_imply_applyOverMargin", (DL_FUNC) &_imply_applyOverMargin, 10},
+    {"_imply_applyOverMarginPacked", (DL_FUNC) &_imply_applyOverMarginPacked, 15},
+    {"_imply_applyOverMarginSparse", (DL_FUNC) &_imply_applyOverMarginSparse, 14},
     {"_imply_decodeImage", (DL_FUNC) &_imply_decodeImage, 13},
     {"_imply_encodeImage", (DL_FUNC) &_imply_encodeImage, 8},
     {"_imply_swapBytes", (DL_FUNC) &_imply_swapBytes, 2},
@@ -710,9 +716,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_imply_chunkPartition", (DL_FUNC) &_imply_chunkPartition, 2},
     {"_imply_permuteView", (DL_FUNC) &_imply_permuteView, 5},
     {"_imply_dataAddress", (DL_FUNC) &_imply_dataAddress, 1},
-    {"_imply_reduceOverMargin", (DL_FUNC) &_imply_reduceOverMargin, 5},
-    {"_imply_reduceOverMarginPacked", (DL_FUNC) &_imply_reduceOverMarginPacked, 10},
-    {"_imply_reduceOverMarginSparse", (DL_FUNC) &_imply_reduceOverMarginSparse, 9},
+    {"_imply_reduceOverMargin", (DL_FUNC) &_imply_reduceOverMargin, 6},
+    {"_imply_reduceOverMarginPacked", (DL_FUNC) &_imply_reduceOverMarginPacked, 11},
+    {"_imply_reduceOverMarginSparse", (DL_FUNC) &_imply_reduceOverMarginSparse, 10},
     {"_imply_denseToSparse", (DL_FUNC) &_imply_denseToSparse, 2},
     {"_imply_sparseToDense", (DL_FUNC) &_imply_sparseToDense, 5},
     {"_imply_sparseElements", (DL_FUNC) &_imply_sparseElements, 5},

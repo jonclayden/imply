@@ -12,6 +12,8 @@
 #include "imply/Sparse.h"
 #include "imply/Narrow.h"
 
+#include "Margins.h"
+
 using namespace imply;
 
 namespace {
@@ -28,43 +30,15 @@ const R_xlen_t interruptInterval = 100;
 // Rather than permuting the whole array into a fresh copy before looping, each
 // sub-array is gathered directly through the stride vector. Peak memory is
 // therefore the input plus the result
-//
-// The strides are the view's, so the function sees the image in its own axis
-// order however it happens to be stored
 template <typename Accessor, typename Tag>
-Rcpp::List applyImpl (const Accessor &source, const ViewMap &view, const std::vector<int> &margin,
+Rcpp::List applyImpl (const Accessor &source, const ViewMap &view, const Margins &margins,
                       SEXP fun, SEXP callNames, const bool simplify,
                       const R_xlen_t from, const R_xlen_t to,
                       SEXP progress, const R_xlen_t reportEvery, Tag)
 {
-    const std::vector<Extent> &dims = view.dims;
-    const std::vector<Offset> &strides = view.strides;
-    const int nDims = static_cast<int>(dims.size());
-
-    std::vector<bool> retained(nDims, false);
-    for (std::size_t i=0; i<margin.size(); i++)
-        retained[margin[i]] = true;
-
-    // Margin dimensions are taken in the order given, since that is the order
-    // the result's dimensions will be in
-    std::vector<Extent> marginDims, callDims;
-    std::vector<Offset> marginStrides, callStrides;
-    for (std::size_t i=0; i<margin.size(); i++)
-    {
-        marginDims.push_back(dims[margin[i]]);
-        marginStrides.push_back(strides[margin[i]]);
-    }
-    for (int i=0; i<nDims; i++)
-    {
-        if (!retained[i])
-        {
-            callDims.push_back(dims[i]);
-            callStrides.push_back(strides[i]);
-        }
-    }
-
-    OffsetWalker marginWalker(marginDims, marginStrides);
-    OffsetWalker callWalker(callDims, callStrides);
+    CallWalker marginWalker = margins.calls;
+    OffsetWalker callWalker = margins.values;
+    const std::vector<Extent> &callDims = margins.subDims;
 
     // A worker may be given only part of the call space. Seeking straight to
     // its first call avoids walking everything before it
@@ -192,30 +166,6 @@ Rcpp::List applyImpl (const Accessor &source, const ViewMap &view, const std::ve
                               Rcpp::Named("isList") = true);
 }
 
-std::vector<int> checkMargin (Rcpp::IntegerVector margin, const int nDims)
-{
-    std::vector<int> result;
-    result.reserve(margin.size());
-
-    for (R_xlen_t i=0; i<margin.size(); i++)
-    {
-        if (margin[i] == NA_INTEGER || margin[i] < 1 || margin[i] > nDims)
-            Rcpp::stop("Margin %d is out of range for an array with %d dimensions", i+1, nDims);
-        result.push_back(margin[i] - 1);
-    }
-
-    for (std::size_t i=0; i<result.size(); i++)
-    {
-        for (std::size_t j=i+1; j<result.size(); j++)
-        {
-            if (result[i] == result[j])
-                Rcpp::stop("Margin contains a repeated dimension");
-        }
-    }
-
-    return result;
-}
-
 std::vector<Extent> dimsFrom (Rcpp::IntegerVector dim)
 {
     return std::vector<Extent>(dim.begin(), dim.end());
@@ -228,18 +178,20 @@ Rcpp::List applyOverMargin (Rcpp::RObject x, Rcpp::IntegerVector margin, Rcpp::F
                             Rcpp::Nullable<Rcpp::List> callNames = R_NilValue, bool simplify = true,
                             double from = 0, double to = -1,
                             Rcpp::Nullable<Rcpp::Function> progress = R_NilValue,
-                            double reportEvery = 0)
+                            double reportEvery = 0,
+                            Rcpp::Nullable<Rcpp::NumericVector> selected = R_NilValue)
 {
     const std::vector<Extent> dims = dimsOf(x);
     checkLength(x, dims);
-    const std::vector<int> margin0 = checkMargin(margin, static_cast<int>(dims.size()));
+    const ViewMap view(dims);
+    const Margins margins(view, margin, selected);
     SEXP names = (callNames.isNull() ? R_NilValue : SEXP(callNames.get()));
     SEXP reporter = (progress.isNull() ? R_NilValue : SEXP(progress.get()));
 
     Rcpp::List result;
     dispatchType(x, [&](auto tag, auto *data) -> SEXP {
         typedef decltype(tag) Tag;
-        result = applyImpl(DenseAccessor<typename Tag::Type>(data), ViewMap(dims), margin0, fun, names, simplify,
+        result = applyImpl(DenseAccessor<typename Tag::Type>(data), view, margins, fun, names, simplify,
                            static_cast<R_xlen_t>(from), static_cast<R_xlen_t>(to),
                            reporter, static_cast<R_xlen_t>(reportEvery), tag);
         return R_NilValue;
@@ -258,19 +210,20 @@ Rcpp::List applyOverMarginPacked (Rcpp::RawVector values, std::string type, Rcpp
                                   Rcpp::Nullable<Rcpp::List> callNames = R_NilValue,
                                   bool simplify = true, double from = 0, double to = -1,
                                   Rcpp::Nullable<Rcpp::Function> progress = R_NilValue,
-                                  double reportEvery = 0, SEXP layout = R_NilValue)
+                                  double reportEvery = 0, SEXP layout = R_NilValue,
+                                  Rcpp::Nullable<Rcpp::NumericVector> selected = R_NilValue)
 {
     const std::vector<Extent> dims = dimsFrom(dim);
-    const std::vector<int> margin0 = checkMargin(margin, static_cast<int>(dims.size()));
     SEXP names = (callNames.isNull() ? R_NilValue : SEXP(callNames.get()));
     SEXP reporter = (progress.isNull() ? R_NilValue : SEXP(progress.get()));
     const ViewMap view(dims, layoutFrom(layout));
+    const Margins margins(view, margin, selected);
 
     Rcpp::List result;
     dispatchNarrowType(narrowTypeFromName(type), [&](auto stored) -> SEXP {
         typedef decltype(stored) Stored;
         result = applyImpl(NarrowAccessor<Stored>(values.begin(), slope, intercept),
-                           view, margin0, fun, names, simplify,
+                           view, margins, fun, names, simplify,
                            static_cast<R_xlen_t>(from), static_cast<R_xlen_t>(to),
                            reporter, static_cast<R_xlen_t>(reportEvery), RealTag());
         return R_NilValue;
@@ -287,13 +240,14 @@ Rcpp::List applyOverMarginSparse (Rcpp::RawVector mask, Rcpp::RObject values, Rc
                                   Rcpp::Nullable<Rcpp::List> callNames = R_NilValue,
                                   bool simplify = true, double from = 0, double to = -1,
                                   Rcpp::Nullable<Rcpp::Function> progress = R_NilValue,
-                                  double reportEvery = 0, SEXP layout = R_NilValue)
+                                  double reportEvery = 0, SEXP layout = R_NilValue,
+                                  Rcpp::Nullable<Rcpp::NumericVector> selected = R_NilValue)
 {
     const std::vector<Extent> dims = dimsFrom(dim);
-    const std::vector<int> margin0 = checkMargin(margin, static_cast<int>(dims.size()));
     SEXP names = (callNames.isNull() ? R_NilValue : SEXP(callNames.get()));
     SEXP reporter = (progress.isNull() ? R_NilValue : SEXP(progress.get()));
     const ViewMap view(dims, layoutFrom(layout));
+    const Margins margins(view, margin, selected);
 
     Extent locations = 1, elements = 1;
     for (int i=0; i<spatial; i++)
@@ -307,7 +261,7 @@ Rcpp::List applyOverMarginSparse (Rcpp::RawVector mask, Rcpp::RObject values, Rc
     dispatchType(values, [&](auto tag, auto *packed) -> SEXP {
         typedef decltype(tag) Tag;
         result = applyImpl(SparseAccessor<typename Tag::Type>(bits, packed, elements),
-                           view, margin0, fun, names, simplify,
+                           view, margins, fun, names, simplify,
                            static_cast<R_xlen_t>(from), static_cast<R_xlen_t>(to),
                            reporter, static_cast<R_xlen_t>(reportEvery), tag);
         return R_NilValue;

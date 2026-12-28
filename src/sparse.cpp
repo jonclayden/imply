@@ -98,6 +98,9 @@ Rcpp::List denseToSparse (Rcpp::RObject x, Rcpp::Nullable<Rcpp::IntegerVector> s
             position++;
         }
 
+        // Shaped here, since doing so later in R leads to a copy
+        values.attr("dim") = Rcpp::IntegerVector::create(static_cast<int>(s.elements), static_cast<int>(count));
+
         result = Rcpp::List::create(Rcpp::Named("mask") = mask,
                                     Rcpp::Named("values") = values,
                                     Rcpp::Named("count") = static_cast<double>(count));

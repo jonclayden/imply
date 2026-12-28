@@ -61,7 +61,8 @@ of \verb{(done, total)}.}
 
 \item{mask}{For \code{voxelApply()}, a logical or numeric array over the
 spatial dimensions, an image, or \code{NULL} for none; see \code{\link[=asMaskVector]{asMaskVector()}}.
-Locations outside it are not visited at all.}
+Locations outside it are not visited at all, and the values there are not
+unpacked if the image is packed or sparse.}
 
 \item{fill}{The value given to locations outside \code{mask}.}
 

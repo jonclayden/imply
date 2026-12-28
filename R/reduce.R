@@ -58,21 +58,27 @@ imreduce <- function (x, margin, what, na.rm = FALSE, threads = NULL)
     dims <- dim(x)
     if (is.null(dims))
         dims <- length(x)
-    margin <- resolveMargin(margin, length(dims), dimnames(x))
+    reduceMargins(x, resolveMargin(margin, length(dims), dimnames(x)), what, na.rm, threads)
+}
 
+## Does the work of imreduce(), given its margin in canonical form. As for
+## applyMargins(), the reduction can be restricted to certain positions
+reduceMargins <- function (x, margin, what, na.rm, threads, selected = NULL)
+{
     nThreads <- resolveThreads(threads)
 
     values <- if (isPackedImage(x))
         reduceOverMarginPacked(x@values, x@storageType, x@dims, margin, what,
-                               x@slope, x@intercept, na.rm, nThreads, layoutArg(x))
+                               x@slope, x@intercept, na.rm, nThreads, layoutArg(x), selected)
     else if (isSparseImage(x))
-        reduceOverMarginSparse(x@mask, x@values, x@dims, spatial(x), margin, what, na.rm, nThreads, layoutArg(x))
+        reduceOverMarginSparse(x@mask, x@values, x@dims, spatial(x), margin, what, na.rm, nThreads,
+                               layoutArg(x), selected)
     else
-        reduceOverMargin(if (isDenseImage(x)) as.array(x) else x, margin, what, na.rm, nThreads)
+        reduceOverMargin(if (isDenseImage(x)) as.array(x) else x, margin, what, na.rm, nThreads, selected)
 
-    marginDims <- dims[margin]
-    dimNames <- dimnames(x)
-    marginNames <- if (!is.null(dimNames)) dimNames[margin] else NULL
+    shape <- marginShape(x, margin, selected)
+    marginDims <- shape$marginDims
+    marginNames <- shape$marginNames
 
     ## which.min and which.max report positions, which are whole numbers
     if (what %in% c("which.min", "which.max", "countNA"))
@@ -82,9 +88,9 @@ imreduce <- function (x, margin, what, na.rm = FALSE, threads = NULL)
 
     if (what == "range")
         return(array(values, c(2L, marginDims),
-                     leadingNames(NULL, marginNames, dimNames[-margin], length(marginDims))))
+                     leadingNames(NULL, marginNames, shape$callNames, length(marginDims))))
 
-    if (length(margin) == 1L)
+    if (length(marginDims) == 1L)
     {
         if (!is.null(marginNames))
             names(values) <- marginNames[[1L]]

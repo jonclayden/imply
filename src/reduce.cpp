@@ -13,6 +13,8 @@
 #include "imply/Narrow.h"
 #include "imply/Parallel.h"
 
+#include "Margins.h"
+
 using namespace imply;
 
 namespace {
@@ -195,38 +197,12 @@ void writeResult (const Accumulator<Spread> &a, const Reduction what, const bool
 // threads
 template <bool Spread, typename Accessor>
 void reduceImpl (const Accessor &source, const ViewMap &view,
-                 const std::vector<int> &margin, const Reduction what, const bool naRm,
+                 const Margins &margins, const Reduction what, const bool naRm,
                  const int threads, double * const out,
                  const Extent from, const Extent to)
 {
-    const std::vector<Extent> &dims = view.dims;
-    const std::vector<Offset> &strides = view.strides;
-    const int nDims = static_cast<int>(dims.size());
-
-    std::vector<bool> retained(nDims, false);
-    for (std::size_t i=0; i<margin.size(); i++)
-        retained[margin[i]] = true;
-
-    std::vector<Extent> marginDims, callDims;
-    std::vector<Offset> marginStrides, callStrides;
-    for (std::size_t i=0; i<margin.size(); i++)
-    {
-        marginDims.push_back(dims[margin[i]]);
-        marginStrides.push_back(strides[margin[i]]);
-    }
-    for (int i=0; i<nDims; i++)
-    {
-        if (!retained[i])
-        {
-            callDims.push_back(dims[i]);
-            callStrides.push_back(strides[i]);
-        }
-    }
-
-    const OffsetWalker marginTemplate(marginDims, marginStrides);
-    const OffsetWalker callTemplate(callDims, callStrides);
     const Extent first = from;
-    const Extent last = std::min(to, marginTemplate.size());
+    const Extent last = std::min(to, margins.calls.size());
     const int width = reductionWidth(what);
 
     if (last <= first)
@@ -235,13 +211,13 @@ void reduceImpl (const Accessor &source, const ViewMap &view,
     // Each chunk owns a disjoint run of calls and writes only its own slice of
     // the output, so there is nothing to synchronise
     parallelFor(last - first, threads, [&](const Extent begin, const Extent end) {
-        OffsetWalker margins = marginTemplate;
-        OffsetWalker values = callTemplate;
-        margins.seek(first + begin);
+        CallWalker calls = margins.calls;
+        OffsetWalker values = margins.values;
+        calls.seek(first + begin);
 
         for (Extent k=first+begin; k<first+end; k++)
         {
-            const Offset base = view.base + margins.offset();
+            const Offset base = view.base + calls.offset();
             const Extent n = values.size();
 
             Accumulator<Spread> a;
@@ -253,41 +229,9 @@ void reduceImpl (const Accessor &source, const ViewMap &view,
             }
 
             writeResult(a, what, naRm, out, static_cast<R_xlen_t>(k), width);
-            margins.next();
+            calls.next();
         }
     });
-}
-
-std::vector<int> checkMargin (Rcpp::IntegerVector margin, const int nDims)
-{
-    std::vector<int> result;
-    result.reserve(margin.size());
-
-    for (R_xlen_t i=0; i<margin.size(); i++)
-    {
-        if (margin[i] == NA_INTEGER || margin[i] < 1 || margin[i] > nDims)
-            Rcpp::stop("Margin %d is out of range for an array with %d dimensions", i+1, nDims);
-        result.push_back(margin[i] - 1);
-    }
-
-    for (std::size_t i=0; i<result.size(); i++)
-    {
-        for (std::size_t j=i+1; j<result.size(); j++)
-        {
-            if (result[i] == result[j])
-                Rcpp::stop("Margin contains a repeated dimension");
-        }
-    }
-
-    return result;
-}
-
-Extent callCount (const std::vector<Extent> &dims, const std::vector<int> &margin)
-{
-    Extent n = 1;
-    for (std::size_t i=0; i<margin.size(); i++)
-        n *= dims[margin[i]];
-    return n;
 }
 
 // Nothing inside the kernel may touch the R API, since it runs on worker
@@ -296,61 +240,60 @@ Extent callCount (const std::vector<Extent> &dims, const std::vector<int> &margi
 // there is enough work for it to disappear into the noise
 template <bool Spread, typename Accessor>
 void runSlabs (const Accessor &source, const ViewMap &view,
-                   const std::vector<int> &margin, const Reduction what, const bool naRm,
+                   const Margins &margins, const Reduction what, const bool naRm,
                    const int threads, double * const out)
 {
-    const std::vector<Extent> &dims = view.dims;
-    const Extent nCalls = callCount(dims, margin);
-    Extent total = 1;
-    for (std::size_t i=0; i<dims.size(); i++)
-        total *= dims[i];
+    const Extent nCalls = margins.calls.size();
+    const Extent total = nCalls * margins.values.size();
 
     const Extent slabs = (total > 10000000u ? std::min<Extent>(nCalls, 32) : 1);
 
     if (slabs <= 1)
     {
-        reduceImpl<Spread>(source, view, margin, what, naRm, threads, out, 0, nCalls);
+        reduceImpl<Spread>(source, view, margins, what, naRm, threads, out, 0, nCalls);
         return;
     }
 
     const Extent size = (nCalls + slabs - 1) / slabs;
     for (Extent from=0; from<nCalls; from+=size)
     {
-        reduceImpl<Spread>(source, view, margin, what, naRm, threads, out, from, std::min(from + size, nCalls));
+        reduceImpl<Spread>(source, view, margins, what, naRm, threads, out, from, std::min(from + size, nCalls));
         Rcpp::checkUserInterrupt();
     }
 }
 
 template <typename Accessor>
 void runReduction (const Accessor &source, const ViewMap &view,
-                   const std::vector<int> &margin, const Reduction what, const bool naRm,
+                   const Margins &margins, const Reduction what, const bool naRm,
                    const int threads, double * const out)
 {
     if (what == Reduction::variance || what == Reduction::deviation)
-        runSlabs<true>(source, view, margin, what, naRm, threads, out);
+        runSlabs<true>(source, view, margins, what, naRm, threads, out);
     else
-        runSlabs<false>(source, view, margin, what, naRm, threads, out);
+        runSlabs<false>(source, view, margins, what, naRm, threads, out);
 }
 
 } // anonymous namespace
 
 // [[Rcpp::export]]
 Rcpp::NumericVector reduceOverMargin (Rcpp::RObject x, Rcpp::IntegerVector margin, std::string what,
-                                      bool naRm = false, int threads = 0)
+                                      bool naRm = false, int threads = 0,
+                                      Rcpp::Nullable<Rcpp::NumericVector> selected = R_NilValue)
 {
     const std::vector<Extent> dims = dimsOf(x);
     checkLength(x, dims);
-    const std::vector<int> margin0 = checkMargin(margin, static_cast<int>(dims.size()));
+    const ViewMap view(dims);
+    const Margins margins(view, margin, selected);
     const Reduction kind = reductionFromName(what);
 
-    Rcpp::NumericVector result(static_cast<R_xlen_t>(callCount(dims, margin0)) * reductionWidth(kind));
+    Rcpp::NumericVector result(static_cast<R_xlen_t>(margins.calls.size()) * reductionWidth(kind));
 
     dispatchType(x, [&](auto tag, auto *data) -> SEXP {
         typedef decltype(tag) Tag;
         if constexpr (Tag::kind == StorageType::complex)
             Rcpp::stop("Complex data are not supported by imreduce()");
         else
-            runReduction(DenseAccessor<typename Tag::Type>(data), ViewMap(dims), margin0, kind, naRm,
+            runReduction(DenseAccessor<typename Tag::Type>(data), view, margins, kind, naRm,
                          threads, result.begin());
         return R_NilValue;
     });
@@ -362,17 +305,19 @@ Rcpp::NumericVector reduceOverMargin (Rcpp::RObject x, Rcpp::IntegerVector margi
 Rcpp::NumericVector reduceOverMarginPacked (Rcpp::RawVector values, std::string type,
                                             Rcpp::IntegerVector dim, Rcpp::IntegerVector margin,
                                             std::string what, double slope = 1, double intercept = 0,
-                                            bool naRm = false, int threads = 0, SEXP layout = R_NilValue)
+                                            bool naRm = false, int threads = 0, SEXP layout = R_NilValue,
+                                            Rcpp::Nullable<Rcpp::NumericVector> selected = R_NilValue)
 {
     const std::vector<Extent> dims(dim.begin(), dim.end());
-    const std::vector<int> margin0 = checkMargin(margin, static_cast<int>(dims.size()));
+    const ViewMap view(dims, layoutFrom(layout));
+    const Margins margins(view, margin, selected);
     const Reduction kind = reductionFromName(what);
 
-    Rcpp::NumericVector result(static_cast<R_xlen_t>(callCount(dims, margin0)) * reductionWidth(kind));
+    Rcpp::NumericVector result(static_cast<R_xlen_t>(margins.calls.size()) * reductionWidth(kind));
 
     dispatchNarrowType(narrowTypeFromName(type), [&](auto stored) -> SEXP {
         typedef decltype(stored) Stored;
-        runReduction(NarrowAccessor<Stored>(values.begin(), slope, intercept), ViewMap(dims, layoutFrom(layout)), margin0, kind,
+        runReduction(NarrowAccessor<Stored>(values.begin(), slope, intercept), view, margins, kind,
                      naRm, threads, result.begin());
         return R_NilValue;
     });
@@ -384,10 +329,12 @@ Rcpp::NumericVector reduceOverMarginPacked (Rcpp::RawVector values, std::string 
 Rcpp::NumericVector reduceOverMarginSparse (Rcpp::RawVector mask, Rcpp::RObject values,
                                             Rcpp::IntegerVector dim, int spatial,
                                             Rcpp::IntegerVector margin, std::string what,
-                                            bool naRm = false, int threads = 0, SEXP layout = R_NilValue)
+                                            bool naRm = false, int threads = 0, SEXP layout = R_NilValue,
+                                            Rcpp::Nullable<Rcpp::NumericVector> selected = R_NilValue)
 {
     const std::vector<Extent> dims(dim.begin(), dim.end());
-    const std::vector<int> margin0 = checkMargin(margin, static_cast<int>(dims.size()));
+    const ViewMap view(dims, layoutFrom(layout));
+    const Margins margins(view, margin, selected);
     const Reduction kind = reductionFromName(what);
 
     Extent locations = 1, elements = 1;
@@ -397,14 +344,14 @@ Rcpp::NumericVector reduceOverMarginSparse (Rcpp::RawVector mask, Rcpp::RObject 
         elements *= dims[i];
 
     const LocationMask bits(mask, locations);
-    Rcpp::NumericVector result(static_cast<R_xlen_t>(callCount(dims, margin0)) * reductionWidth(kind));
+    Rcpp::NumericVector result(static_cast<R_xlen_t>(margins.calls.size()) * reductionWidth(kind));
 
     dispatchType(values, [&](auto tag, auto *packed) -> SEXP {
         typedef decltype(tag) Tag;
         if constexpr (Tag::kind == StorageType::complex)
             Rcpp::stop("Complex data are not supported by imreduce()");
         else
-            runReduction(SparseAccessor<typename Tag::Type>(bits, packed, elements), ViewMap(dims, layoutFrom(layout)), margin0,
+            runReduction(SparseAccessor<typename Tag::Type>(bits, packed, elements), view, margins,
                          kind, naRm, threads, result.begin());
         return R_NilValue;
     });

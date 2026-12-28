@@ -91,8 +91,9 @@ sparseImage <- S7::new_class("sparseImage",
         ## otherwise duplicate them on the way out, since they are shared with
         ## this object
         elements <- if (spatial < nDims) prod(beyond(dim, spatial)) else 1L
-        if (length(values) > 0L || elements > 0L)
-            dim(values) <- c(elements, length(values) %/% max(elements, 1L))
+        shape <- as.integer(c(elements, length(values) %/% max(elements, 1L)))
+        if ((length(values) > 0L || elements > 0L) && !identical(attributes(values), list(dim = shape)))
+            dim(values) <- shape
 
         S7::new_object(S7::S7_object(),
             mask = mask,

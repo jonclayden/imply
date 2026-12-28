@@ -64,7 +64,8 @@
 #'   the axis slices cut across.
 #' @param mask For `voxelApply()`, a logical or numeric array over the
 #'   spatial dimensions, an image, or `NULL` for none; see [asMaskVector()].
-#'   Locations outside it are not visited at all.
+#'   Locations outside it are not visited at all, and the values there are not
+#'   unpacked if the image is packed or sparse.
 #' @param fill The value given to locations outside `mask`.
 #' @return For `imapply()`, as [base::apply()]. For `voxelApply()`,
 #'   `lineApply()` and `sliceApply()` applied to an image, a dense image when
@@ -91,13 +92,35 @@ imapply <- function (x, margin, fun, ..., simplify = TRUE, threads = NULL, progr
     ## argument, so the call can be built once and reused
     wrapped <- function (v) fun(v, ...)
 
-    marginDims <- dims[margin]
-    callDims <- dims[-margin]
-    nCalls <- prod(marginDims)
+    applyMargins(x, margin, fun, wrapped, list(...), simplify, threads, progress)
+}
 
+## The dimensions of a result over the given margins, and the names that go with
+## them. Selected positions are treated as a single dimension
+marginShape <- function (x, margin, selected = NULL)
+{
+    dims <- dim(x) %||% length(x)
     dimNames <- dimnames(x)
-    marginNames <- if (!is.null(dimNames)) dimNames[margin] else NULL
-    callNames <- if (!is.null(dimNames)) dimNames[-margin] else NULL
+    list(marginDims = if (is.null(selected)) dims[margin] else length(selected),
+         marginNames = if (is.null(selected)) dimNames[margin],
+         callDims = dims[-margin],
+         callNames = dimNames[-margin])
+}
+
+## Does the work of imapply(), given its margin in canonical form, and the function
+## both as it was given and `wrapped` up with its other arguments, `extras`. The
+## function can be applied only at certain positions within the margins, given as
+## linear indices, in which case the result is shaped as if they were all of a
+## single margin
+applyMargins <- function (x, margin, fun, wrapped, extras, simplify, threads, progress, selected = NULL)
+{
+    dims <- dim(x) %||% length(x)
+    shape <- marginShape(x, margin, selected)
+    marginDims <- shape$marginDims
+    marginNames <- shape$marginNames
+    callDims <- shape$callDims
+    callNames <- shape$callNames
+    nCalls <- prod(marginDims)
 
     ## Tested before routing, because base::apply() calls the function once on
     ## a dummy sub-array to establish the type of an empty result, and the
@@ -114,20 +137,36 @@ imapply <- function (x, margin, fun, ..., simplify = TRUE, threads = NULL, progr
         return(array(value, marginDims, marginNames))
     }
 
+    unit <- progressUnit(x, dims, margin)
+
+    ## The compiled code can't get at a dense image's values without R making a
+    ## copy of them all, so if only some are needed they are extracted first.
+    ## Packed and sparse images are read in place
+    if (!is.null(selected) && isDenseImage(x))
+    {
+        x <- as.array(x)
+        dim(x) <- c(prod(dims[margin]), prod(callDims))
+        x <- x[selected, , drop = FALSE]
+        dim(x) <- c(nCalls, callDims)
+        if (!is.null(callNames))
+            dimnames(x) <- c(list(NULL), callNames)
+        margin <- 1L
+        selected <- NULL
+    }
+
     ## A recognised reduction is answered by the compiled kernel instead, which
     ## avoids an interpreter call per sub-array and can use worker threads. The
     ## check is conservative, so the answer changes only by rounding error, or
     ## where a sub-array has no non-missing values, as documented
-    extras <- list(...)
     routed <- routableReduction(fun, x, extras, simplify)
-    reporter <- newProgress(progress, nCalls, progressUnit(x, dims, margin))
+    reporter <- newProgress(progress, nCalls, unit)
     if (!is.null(reporter))
         on.exit(reporter$close(), add = TRUE)
 
     if (!is.null(routed))
     {
         ## The kernel cannot report as it goes, but completion is still noted
-        result <- imreduce(x, margin, routed, na.rm = isTRUE(extras$na.rm), threads = threads)
+        result <- reduceMargins(x, margin, routed, isTRUE(extras$na.rm), threads, selected)
         if (!is.null(reporter))
             reporter$report(nCalls)
         return(result)
@@ -137,8 +176,8 @@ imapply <- function (x, margin, fun, ..., simplify = TRUE, threads = NULL, progr
     ## compiled loop reads them in place. Only a dense image needs unclassing,
     ## which avoids any chance of a method being invoked during the loop
     out <- runOverMargin(if (isDenseImage(x)) as.array(x) else x, margin, wrapped, callNames, simplify,
-                         nCalls, resolveThreads(threads), reporter)
-    shapeResult(out, marginDims, marginNames, callNames, margin, simplify)
+                         nCalls, resolveThreads(threads), reporter, selected)
+    shapeResult(out, marginDims, marginNames, callNames, simplify)
 }
 
 ## The dimensions a margin refers to, by number, or by name where the
@@ -181,7 +220,7 @@ leadingNames <- function (innerNames, marginNames, callNames, nMargin)
 ## The result-shaping rules are base::apply()'s, reproduced rather than
 ## reinvented so that the two agree exactly. In particular a run of calls that
 ## all return NULL simplifies to NULL, not to a list of NULLs
-shapeResult <- function (out, marginDims, marginNames, callNames, margin, simplify)
+shapeResult <- function (out, marginDims, marginNames, callNames, simplify)
 {
     nCalls <- prod(marginDims)
     innerNames <- NULL
@@ -224,7 +263,7 @@ shapeResult <- function (out, marginDims, marginNames, callNames, margin, simpli
         total <- length(values)
     }
 
-    if (length(margin) == 1L && total == nCalls)
+    if (length(marginDims) == 1L && total == nCalls)
     {
         if (!is.null(marginNames))
             names(values) <- marginNames[[1L]]
@@ -324,16 +363,11 @@ sliceApply <- function (x, fun, ..., axis = 3L, simplify = TRUE, threads = NULL,
 }
 
 
-## Applying only where a mask holds
-##
-## Nothing is gained by walking a sparse image and gathering zeros for the
-## locations it does not store: that still makes one call per location. What
-## saves the work is doing the loop in the packed space, over a matrix with one
-## column per selected location, and scattering the answers back afterwards
-##
-## When the image is already sparse and the mask is its own, that matrix is the
-## stored values themselves and costs nothing. Otherwise the selected values
-## are gathered once
+## Applying only where a mask holds. The function sees just what it would
+## without the mask, but it is only called for the selected locations, whose
+## values are read straight from the image. The answers are then put back where
+## they came from. This is what saves work with a sparse image, since otherwise
+## there is still a call for each location not stored
 maskedVoxelApply <- function (x, fun, ..., mask, fill, simplify, threads, progress)
 {
     dims <- dim(x)
@@ -349,33 +383,10 @@ maskedVoxelApply <- function (x, fun, ..., mask, fill, simplify, threads, progre
     if (length(index) == 0L)
         stop("Mask selects no locations")
 
-    ## The packed matrix is not an image, so the unit imapply() would infer for
-    ## the rate is not the right one. Here one call is exactly one location,
-    ## whatever shape the image behind it had, so the bar is made here instead
-    if (isTRUE(progress))
-    {
-        reporter <- newProgress(TRUE, length(index), list(perCall = 1, name = "voxels"))
-        on.exit(reporter$close(), add = TRUE)
-        progress <- function (done, total) reporter$report(done)
-    }
-
-    ## The selected values, and the margin to apply over. Both layouts hand the
-    ## function the same vector; they differ only in which is cheaper to
-    ## produce. A sparse image already holds them if its mask is the one given
-    if (isSparseImage(x) && identical(as.vector(mask(x)), selected))
-    {
-        data <- maskedMatrix(x)
-        margin <- 2L
-    }
-    else
-    {
-        data <- as.array(asDense(x))
-        dim(data) <- c(nLocations, if (nSpatial < length(dims)) prod(beyond(dims, nSpatial)) else 1L)
-        data <- data[index, , drop = FALSE]
-        margin <- 1L
-    }
-
-    result <- imapply(data, margin, fun, ..., simplify = simplify, threads = threads, progress = progress)
+    fun <- match.fun(fun)
+    wrapped <- function (v) fun(v, ...)
+    result <- applyMargins(x, seq_len(nSpatial), fun, wrapped, list(...), simplify, threads, progress,
+                           selected = as.double(index))
 
     ## Put the answers back where they came from, leaving fill everywhere else
     if (!is.atomic(result) || length(result) %% length(index) != 0L)

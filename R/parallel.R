@@ -100,8 +100,10 @@ combineParts <- function (parts)
 maxBlocks <- 256L
 
 ## Run the compiled loop over the whole call space, or over chunks of it in
-## forked workers
-runOverMargin <- function (x, margin, wrapped, callNames, simplify, nCalls, threads, progress = NULL)
+## forked workers. The call space is everything in the margins, or just those
+## positions `selected`, given as linear indices of type double
+runOverMargin <- function (x, margin, wrapped, callNames, simplify, nCalls, threads, progress = NULL,
+                           selected = NULL)
 {
     ## One compiled loop serves all three representations; only the accessor
     ## it reads through differs. A packed image is widened to double during
@@ -111,14 +113,14 @@ runOverMargin <- function (x, margin, wrapped, callNames, simplify, nCalls, thre
         function (from, to, report, every)
             applyOverMarginPacked(x@values, x@storageType, x@dims, margin, wrapped,
                                   x@slope, x@intercept, callNames, simplify, from, to,
-                                  report, every, layoutArg(x))
+                                  report, every, layoutArg(x), selected)
     else if (isSparseImage(x))
         function (from, to, report, every)
             applyOverMarginSparse(x@mask, x@values, x@dims, spatial(x), margin, wrapped,
-                                  callNames, simplify, from, to, report, every, layoutArg(x))
+                                  callNames, simplify, from, to, report, every, layoutArg(x), selected)
     else
         function (from, to, report, every)
-            applyOverMargin(x, margin, wrapped, callNames, simplify, from, to, report, every)
+            applyOverMargin(x, margin, wrapped, callNames, simplify, from, to, report, every, selected)
 
     ## Around a hundred updates is smooth without the callback itself becoming
     ## part of the cost
