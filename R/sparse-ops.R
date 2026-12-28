@@ -181,8 +181,18 @@ registerSparseMethods <- function ()
         S7::`method<-`(generic, sparseImage, handler)
     }
 
+    ## Absent locations count towards the mean as zeros, which are never missing,
+    ## so any missing values are among those stored. Integers are widened first,
+    ## as their sum could overflow. A trimmed mean needs the values in order,
+    ## so it is left to the default method
     S7::`method<-`(base::mean, sparseImage,
-               function (x, ...) sum(x, ...) / length(x))
+               function (x, ..., trim = 0, na.rm = FALSE) {
+                   if (!identical(as.double(trim), 0))
+                       return(mean(as.array(x), trim = trim, na.rm = na.rm))
+                   values <- if (is.integer(x@values)) as.double(x@values) else x@values
+                   ignored <- if (na.rm) sum(is.na(values)) else 0
+                   sum(values, na.rm = na.rm) / (length(x) - ignored)
+               })
     S7::`method<-`(base::is.na, sparseImage,
                function (x) array(is.na(as.array(x)), x@dims))
 
