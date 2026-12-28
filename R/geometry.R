@@ -216,7 +216,7 @@ resolveGeometry <- function (dims, spatial = NULL, voxelSize = NULL, worldTransf
 
     changes <- list()
     if (!is.null(worldTransform))
-        changes <- decomposeTransform(validateXform(worldTransform), spatial)
+        changes <- decomposeTransform(validateXform(worldTransform), spatial, from@voxelSize)
     if (!is.null(voxelSize))
         changes$voxelSize <- as.double(voxelSize)
     if (!is.null(unit))
@@ -301,7 +301,7 @@ worldTransform <- function (x)
 #' @export
 `worldTransform<-` <- function (x, value)
 {
-    decomposed <- decomposeTransform(validateXform(value), spatial(x))
+    decomposed <- decomposeTransform(validateXform(value), spatial(x), voxelSize(x))
     updateGeometry(x, orientation = decomposed$orientation, voxelSize = decomposed$voxelSize)
 }
 
@@ -367,12 +367,14 @@ orthogonalityTolerance <- 1e-4
 ## voxel size. Errors if the 3x3 block doesn't decompose that way, which in
 ## practice usually means it encodes a general affine registration rather than
 ## voxel storage geometry - a different kind of information than an
-## orientation matrix here is meant to hold
-decomposeTransform <- function (xform, spatial)
+## orientation matrix here is meant to hold. The transform says nothing about any
+## spatial axis after the third, whose size is taken from `voxelSize`
+decomposeTransform <- function (xform, spatial, voxelSize = rep(1, spatial))
 {
+    inWorld <- seq_len(min(3L, spatial))
     block <- xform[1:3, 1:3, drop = FALSE]
     norms <- sqrt(colSums(block^2))
-    if (any(norms[seq_len(spatial)] < .Machine$double.eps^0.5))
+    if (any(norms[inWorld] < .Machine$double.eps^0.5))
         stop("Transform has a zero-length axis and cannot be decomposed")
 
     unit <- block
@@ -394,7 +396,7 @@ decomposeTransform <- function (xform, spatial)
     orientation[1:3, 1:3] <- unit
     orientation[1:3, 4] <- xform[1:3, 4]
 
-    list(orientation = orientation, voxelSize = norms[seq_len(spatial)])
+    list(orientation = orientation, voxelSize = c(norms[inWorld], beyond(voxelSize, 3L)))
 }
 
 #' @rdname geometry
