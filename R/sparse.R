@@ -78,7 +78,12 @@ sparseImage <- S7::new_class("sparseImage",
         spatial <- length(geometry@dims)
 
         if (is.logical(mask))
+        {
+            ## With a layout, the mask is in stored rather than image order
+            if (is.null(layout))
+                checkMaskShape(mask, geometry@dims)
             mask <- maskFromLogical(mask)
+        }
 
         ## Values are stored already shaped, one column per stored location,
         ## so that maskedMatrix() can hand them back without copying. R would
@@ -208,7 +213,9 @@ mask <- function (x)
 #'
 #' @param mask A logical array, a numeric array in which non-zero values are
 #'   selected, a sparse image whose own mask is used, or any other image,
-#'   which is treated as a numeric array.
+#'   which is treated as a numeric array. The dimensions of an array must match
+#'   the spatial ones, though extents of one are ignored. A plain vector need
+#'   only be of the right length.
 #' @param spatialDims The spatial dimensions the mask must cover, or an image
 #'   or [imageGeometry][geometry] to take them from.
 #' @return A logical vector with one element per spatial location.
@@ -234,8 +241,21 @@ asMaskVector <- function (mask, spatialDims)
         stop("Mask must not contain missing values")
     if (length(selected) != prod(spatialDims))
         stop("Mask must have one element per spatial location (", prod(spatialDims), ")")
+    checkMaskShape(mask, spatialDims)
 
     selected
+}
+
+## An array of the right length but the wrong shape would select the wrong
+## locations. Extents of one do not affect the order of the elements, so they are
+## disregarded, and anything with only one other dimension is as good as a vector
+checkMaskShape <- function (mask, spatialDims)
+{
+    extents <- dim(mask)[dim(mask) != 1L]
+    if (length(extents) > 1L && !identical(as.integer(extents), as.integer(spatialDims[spatialDims != 1L])))
+        stop("Mask has dimensions ", formatDims(dim(mask)), ", but the image's spatial dimensions are ",
+             formatDims(spatialDims))
+    invisible(NULL)
 }
 
 locationCount <- function (x) prod(x@geometry@dims)
