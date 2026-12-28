@@ -9,7 +9,9 @@ asMaskVector(mask, spatialDims)
 \arguments{
 \item{mask}{A logical array, a numeric array in which non-zero values are
 selected, a sparse image whose own mask is used, or any other image,
-which is treated as a numeric array.}
+which is treated as a numeric array. The dimensions of an array must match
+the spatial ones, though extents of one are ignored. A plain vector need
+only be of the right length.}
 
 \item{spatialDims}{The spatial dimensions the mask must cover, or an image
 or \link[=geometry]{imageGeometry} to take them from.}

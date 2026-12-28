@@ -160,3 +160,19 @@ expect_identical(asMaskVector(brain, geometry(image)), brainVector)
 expect_error(asMaskVector(brain, c(8L, 7L, 5L)), "one element per spatial location")
 expect_error(asMaskVector(array("a", spatialDims), spatialDims), "logical array, a numeric array, or an image")
 expect_error(asMaskVector(array(NA, spatialDims), spatialDims), "missing values")
+
+## --- The shape of a mask ---------------------------------------------------
+
+## An array of the right length but the wrong shape would select the wrong
+## locations. Extents of one make no difference, and a vector has no shape
+shaped <- array(rep(c(TRUE, FALSE, TRUE), 8L), 2:4)
+expect_error(asMaskVector(array(shaped, 4:2), 2:4), "Mask has dimensions 4 x 3 x 2")
+expect_error(asMaskVector(denseImage(array(shaped, 4:2)), 2:4), "Mask has dimensions")
+expect_error(asMaskVector(asSparse(array(shaped, 4:2)), 2:4), "Mask has dimensions")
+expect_error(asMaskVector(array(shaped, c(6L, 4L)), 2:4), "Mask has dimensions")
+expect_error(voxelApply(denseImage(array(0, c(2:4, 2L))), mean, mask = array(shaped, 4:2)), "Mask has dimensions")
+expect_identical(asMaskVector(shaped, 2:4), as.vector(shaped))
+expect_identical(asMaskVector(as.vector(shaped), 2:4), as.vector(shaped))
+expect_identical(asMaskVector(array(shaped, 24L), 2:4), as.vector(shaped))
+expect_identical(asMaskVector(array(shaped, c(2:4, 1L)), 2:4), as.vector(shaped))
+expect_identical(asMaskVector(array(shaped, c(6L, 4L)), c(6L, 1L, 4L)), as.vector(shaped))

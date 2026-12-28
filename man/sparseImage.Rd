@@ -35,7 +35,7 @@ sparseness(x)
 mask(x)
 }
 \arguments{
-\item{mask}{A raw vector of one bit per location, or a logical vector.}
+\item{mask}{A raw vector of one bit per location, or a logical vector or array.}
 
 \item{values}{Packed values, in location order.}
 
@@ -51,7 +51,8 @@ each location are always stored in order. The default is the identity.}
 
 \item{x}{An image or array.}
 
-\item{...}{Further arguments to \code{sparseImage()}.}
+\item{...}{Further arguments to \code{\link[=denseImage]{denseImage()}}, giving the geometry. If \code{x} is
+already an image, these modify its geometry.}
 }
 \value{
 An object of S7 class \code{sparseImage} representing a sparse image,

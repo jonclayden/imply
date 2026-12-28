@@ -33,7 +33,9 @@ storageType(x)
 \item{dims}{The full dimensions of the image.}
 
 \item{slope, intercept}{Scaling applied to stored values. Chosen
-automatically when not given.}
+automatically when not given. It is an error if a scaling given
+explicitly cannot reach all of the values. If \code{x} is already packed with
+the same type, but a different scaling is requested, it is repacked.}
 
 \item{spatial, voxelSize, worldTransform, unit, geometry}{Image geometry, as
 for \code{\link[=denseImage]{denseImage()}}.}
@@ -47,7 +49,8 @@ that \code{values} are in the image's own axis order.}
 \item{type, storageType}{One of \code{"int8"}, \code{"uint8"}, \code{"int16"}, \code{"uint16"},
 \code{"int32"} or \code{"float32"}.}
 
-\item{...}{Further arguments to \code{denseImage()}.}
+\item{...}{Further arguments to \code{\link[=denseImage]{denseImage()}}, giving the geometry. If \code{x} is
+already an image, these modify its geometry.}
 }
 \value{
 An object of S7 class \code{packedImage} representing an image using a

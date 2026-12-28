@@ -184,7 +184,14 @@ expect_identical(range(s, na.rm = TRUE), range(dense, na.rm = TRUE))
 expect_identical(prod(s, na.rm = TRUE), prod(dense, na.rm = TRUE))
 expect_identical(any(s > 0, na.rm = TRUE), any(dense > 0, na.rm = TRUE))
 expect_identical(all(s > 0, na.rm = TRUE), all(dense > 0, na.rm = TRUE))
-expect_identical(mean(s, na.rm = TRUE), sum(dense, na.rm = TRUE) / length(dense))
+expect_equal(mean(s, na.rm = TRUE), mean(dense, na.rm = TRUE))
+expect_true(is.na(mean(s)))
+expect_equal(mean(s, trim = 0.1, na.rm = TRUE), mean(dense, trim = 0.1, na.rm = TRUE))
+
+## Including for integers whose sum is too large to be one, and nothing at all
+largeIntegers <- array(c(0L, NA, rep(.Machine$integer.max, 4L)), c(1L, 2L, 3L))
+expect_equal(mean(asSparse(largeIntegers), na.rm = TRUE), mean(largeIntegers, na.rm = TRUE))
+expect_identical(mean(asSparse(array(NA_real_, c(1L, 2L, 3L))), na.rm = TRUE), NaN)
 
 ## Missing values propagate as they would for the dense image
 expect_identical(sum(s), sum(dense))
@@ -247,3 +254,23 @@ packedBytes <- as.numeric(object.size(packedBig@mask)) + as.numeric(object.size(
 expect_true(packedBytes < denseBytes / 3,
             info = sprintf("packed %.0f bytes against dense %.0f", packedBytes, denseBytes))
 expect_identical(as.array(packedBig), big)
+
+## --- No spatial dimensions -------------------------------------------------
+
+## Then there is one location, holding everything
+values <- array(as.double(0:5), c(1L, 2L, 3L))
+single <- asSparse(values, spatial = 0L)
+expect_equal(spatial(single), 0L)
+expect_identical(as.array(single), values)
+expect_equal(dim(maskedMatrix(single)), c(6L, 1L))
+expect_equal(single[1, 2, 3], 5)
+single[1, 2, 3] <- 7
+expect_equal(single[1, 2, 3], 7)
+expect_equal(as.array(single * 2), as.array(single) * 2)
+for (x in list(single, denseImage(values, spatial = 0L), asPacked(denseImage(values, spatial = 0L))))
+    expect_true(any(grepl("Values per location *: 6$", capture.output(print(x)))))
+
+## --- Masks of the wrong shape ----------------------------------------------
+
+expect_error(sparseImage(mask = array(TRUE, c(4L, 3L, 2L)), values = 1:24, dim = 2:4), "Mask has dimensions")
+expect_equal(dim(sparseImage(mask = array(TRUE, 2:4), values = 1:24, dim = 2:4)), 2:4)

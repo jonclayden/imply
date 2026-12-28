@@ -42,7 +42,8 @@ dimensions of the data.}
 
 \item{x}{An image.}
 
-\item{...}{Further arguments to \code{denseImage()}.}
+\item{...}{Further arguments to \code{denseImage()}. If \code{x} is already an image,
+these modify its geometry.}
 }
 \value{
 An object of S7 class \code{denseImage} representing a dense image, with

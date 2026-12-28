@@ -288,3 +288,44 @@ expect_equal(fromVoxel(matrix(c(1, 4), ncol = 1L), lineGrid, type = "voxel"), ma
 output <- capture.output(print(grid))
 expect_true(any(grepl("Image geometry: 91 x 109 x 91", output)))
 expect_true(any(grepl("2 x 2 x 2 mm", output)))
+
+## --- Transforms with more than three spatial dimensions --------------------
+
+## A transform only covers three axes, so any more keep the size they had
+hyper <- denseImage(array(0, c(2L, 3L, 4L, 5L)), spatial = 4L, worldTransform = diag(c(2, 3, 4, 1)))
+expect_equal(voxelSize(hyper), c(2, 3, 4, 1))
+expect_equal(worldTransform(hyper), diag(c(2, 3, 4, 1)))
+voxelSize(hyper) <- c(1, 1, 1, 7)
+worldTransform(hyper) <- diag(c(2, 3, 4, 1))
+expect_equal(voxelSize(hyper), c(2, 3, 4, 7))
+expect_equal(voxelSize(denseImage(array(0, 2:5), geometry = hyper, worldTransform = diag(4))), c(1, 1, 1, 7))
+
+## --- Geometry arguments in conversions -------------------------------------
+
+## These apply even when there is nothing else to convert
+original <- denseImage(array(as.double(0:119), 2:5), voxelSize = c(2, 3, 4), unit = "mm")
+moved <- diag(c(-1, 1, 1, 1))
+other <- imageGeometry(2:4, voxelSize = c(5, 6, 7), unit = "cm")
+convert <- list(asDense, asSparse, function (x, ...) asPacked(x, "int16", ...))
+for (from in convert)
+{
+    for (to in convert)
+    {
+        x <- from(original)
+        expect_identical(geometry(to(x)), geometry(original))
+        expect_equal(voxelSize(to(x, voxelSize = c(1, 1, 5))), c(1, 1, 5))
+        expect_equal(spaceUnit(to(x, voxelSize = c(1, 1, 5))), "mm")
+        expect_equal(worldTransform(to(x, worldTransform = moved)), moved)
+        expect_identical(geometry(to(x, geometry = other)), other)
+        expect_error(to(x, geometry = imageGeometry(4:2)), "The geometry given is for a grid of")
+
+        ## The number of spatial dimensions affects how a sparse image is packed
+        for (n in c(0L, 2L, 4L))
+        {
+            y <- to(x, spatial = n)
+            expect_equal(voxelSize(y), c(2, 3, 4, 1)[seq_len(n)])
+            expect_identical(as.array(y), as.array(original))
+        }
+        expect_error(to(x, spatial = 5L), "must be between 0 and 4")
+    }
+}

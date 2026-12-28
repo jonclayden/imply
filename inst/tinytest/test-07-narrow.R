@@ -237,3 +237,28 @@ doubleBytes <- as.numeric(object.size(as.array(big)))
 expect_true(as.numeric(object.size(asPacked(big, "float32")@values)) < doubleBytes * 0.55)
 expect_true(as.numeric(object.size(asPacked(big, "int16")@values)) < doubleBytes * 0.3)
 expect_true(as.numeric(object.size(asPacked(big, "uint8")@values)) < doubleBytes * 0.15)
+
+## --- Explicit scalings -----------------------------------------------------
+
+## A scaling asked for explicitly is an error if it cannot reach every value,
+## rather than a reason to change some of them
+steps <- denseImage(array(c(0, 10, 500, 1000), c(2L, 2L, 1L)), voxelSize = c(1, 2, 3))
+expect_error(asPacked(steps, "int8", slope = 1, intercept = 0), "outside the range of type int8")
+expect_error(asPacked(steps, "float32", slope = 1e-37, intercept = 0), "outside the range of type float32")
+expect_equal(as.array(asPacked(steps, "int8", slope = 10, intercept = 0)), array(c(0, 10, 500, 1000), c(2L, 2L, 1L)))
+expect_equal(as.array(asPacked(denseImage(array(c(Inf, NA, 1), 3L)), "float32", slope = 2, intercept = 0)),
+             array(c(Inf, NA, 1), 3L))
+
+## An automatic one always can
+extremes <- denseImage(array(c(-1e15, 1e15 + 1, 0.1, 1 / 3), 4L))
+for (type in c("int8", "uint8", "int16", "uint16", "int32"))
+    expect_silent(asPacked(extremes, type))
+
+## A different scaling is honoured even if the type is already right
+whole <- asPacked(steps, "int16")
+rescaled <- asPacked(whole, "int16", slope = 5, intercept = 0)
+expect_equal(rescaled@slope, 5)
+expect_equal(as.array(rescaled), as.array(whole))
+expect_identical(geometry(rescaled), geometry(whole))
+expect_identical(asPacked(whole, "int16", slope = 1), whole)
+expect_identical(asPacked(whole, "int16"), whole)
