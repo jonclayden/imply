@@ -198,6 +198,59 @@ if (canFork())
     }, threads = 2L)), "worker process")
 }
 
+## --- Random numbers --------------------------------------------------------
+
+## Whatever the generator, results follow set.seed(), and do not depend on the
+## number of workers or on whether progress is reported
+if (canFork())
+{
+    oldKind <- RNGkind()
+    calls <- array(0, c(2L, 2L, 300L))
+    draw <- function (v) rnorm(1)
+    quiet <- function (done, total) NULL
+    seeded <- function (...) { set.seed(1); as.vector(imapply(calls, 3, draw, ...)) }
+
+    for (kind in c("Mersenne-Twister", "L'Ecuyer-CMRG", "Wichmann-Hill"))
+    {
+        RNGkind(kind)
+        reference <- seeded(threads = 2L)
+        expect_equal(anyDuplicated(reference), 0L, info = kind)
+        expect_identical(seeded(threads = 2L), reference, info = kind)
+        expect_identical(seeded(threads = 3L), reference, info = kind)
+        expect_identical(seeded(threads = 7L), reference, info = kind)
+        expect_identical(seeded(threads = 2L, progress = quiet), reference, info = kind)
+        expect_identical(seeded(threads = 3L, progress = quiet), reference, info = kind)
+        expect_identical(RNGkind()[1L], kind)
+
+        ## The main generator moves on, so a second call gives something new
+        set.seed(1)
+        first <- as.vector(imapply(calls, 3, draw, threads = 2L))
+        second <- as.vector(imapply(calls, 3, draw, threads = 2L))
+        expect_identical(first, reference, info = kind)
+        expect_false(any(second %in% first), info = kind)
+        expect_false(any(rnorm(10) %in% c(first, second)), info = kind)
+
+        ## ...but only if random numbers were used, as when running serially
+        set.seed(1)
+        before <- .Random.seed
+        invisible(imapply(calls, 3, function (v) 1, threads = 2L))
+        invisible(imapply(calls, 3, function (v) 1, threads = 2L, progress = quiet))
+        expect_identical(.Random.seed, before, info = kind)
+    }
+
+    ## The generator need not have been used before
+    rm(".Random.seed", envir = globalenv())
+    expect_equal(anyDuplicated(as.vector(imapply(calls, 3, draw, threads = 2L))), 0L)
+
+    RNGkind(oldKind[1L], oldKind[2L], oldKind[3L])
+
+    ## With some numbers of calls, reporting progress leaves a remainder too small
+    ## to share out, which must not mark the main process as a worker
+    for (n in 2:20)
+        invisible(imapply(calls[, , seq_len(n)], 3, function (v) 1, threads = 2L, progress = quiet))
+    expect_equal(resolveThreads(2L), 2L)
+}
+
 ## --- Partial ranges --------------------------------------------------------
 
 ## The compiled loop can be asked for part of the call space, which is what

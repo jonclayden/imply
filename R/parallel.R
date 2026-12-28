@@ -18,11 +18,20 @@
 #' `options(imply.threads=n)`. Leaving both unset means serial, for compiled
 #' kernels and R functions alike. Multi-core use is opt-in.
 #'
-#' Work is never divided twice. Within a forked process, whether started by this
-#' package or by something like [parallel::mclapply()], everything runs
+#' Work is never divided twice. Within a forked process, whether started by
+#' this package or by something like [parallel::mclapply()], everything runs
 #' serially whatever number of threads is asked for, and `resolveThreads()`
 #' returns 1. Besides avoiding using far more cores than intended, this is a
 #' matter of safety, since threads cannot reliably be used after forking.
+#'
+#' @section Random numbers:
+#' A function that uses random numbers gives reproducible results in parallel,
+#' if [set.seed()] is called first, whichever generator is in use. The results
+#' are the same for any number of threads greater than one, but they differ
+#' from the serial ones, because the calls no longer draw from a single
+#' sequence. The state of the generator in the main R session is updated, so
+#' that subsequent results will differ, but only if the function did use
+#' random numbers.
 #'
 #' @param threads A thread count, or `NULL` to consult
 #'   `getOption("imply.threads")`. Leaving both unset runs serially.
@@ -88,6 +97,8 @@ combineParts <- function (parts)
          isList = TRUE)
 }
 
+maxBlocks <- 256L
+
 ## Run the compiled loop over the whole call space, or over chunks of it in
 ## forked workers
 runOverMargin <- function (x, margin, wrapped, callNames, simplify, nCalls, threads, progress = NULL)
@@ -109,14 +120,6 @@ runOverMargin <- function (x, margin, wrapped, callNames, simplify, nCalls, thre
         function (from, to, report, every)
             applyOverMargin(x, margin, wrapped, callNames, simplify, from, to, report, every)
 
-    ## Marks the process as a worker, for the sake of compiled code that is first
-    ## loaded within it: see Fork.h. Nothing in a worker is parallelised further
-    runInWorker <- function (range)
-    {
-        Sys.setenv(IMPLY_WORKER = Sys.getpid())
-        run(range[1L], range[2L], NULL, 0)
-    }
-
     ## Around a hundred updates is smooth without the callback itself becoming
     ## part of the cost
     report <- if (is.null(progress)) NULL else progress$report
@@ -125,27 +128,57 @@ runOverMargin <- function (x, margin, wrapped, callNames, simplify, nCalls, thre
     if (threads <= 1L || nCalls <= 1L || !canFork())
         return(run(0, -1, report, every))
 
-    chunks <- rangeChunks(0, nCalls, threads)
-    if (length(chunks) == 1L)
-        return(run(0, -1, report, every))
+    ## The calls are divided into blocks, each with its own random number stream,
+    ## and the blocks between workers. There are enough blocks to share out
+    ## evenly, but their number must not depend on the number of workers
+    blocks <- rangeChunks(0, nCalls, maxBlocks)
+    random <- randomStreams(length(blocks))
+    before <- randomState()
 
-    ## Without progress there is nothing to come back for, so the whole call
-    ## space goes out at once
-    if (is.null(report))
-        return(combineParts(parallel::mclapply(chunks, runInWorker, mc.cores = length(chunks))))
+    ## Part of the work is occasionally left over for the main process, in which
+    ## case it must not be marked as a worker, for the sake of compiled code that
+    ## is first loaded within one: see Fork.h. Nothing in a worker is
+    ## parallelised further
+    mainProcess <- Sys.getpid()
+    runBlocks <- function (range)
+    {
+        if (Sys.getpid() != mainProcess)
+            Sys.setenv(IMPLY_WORKER = Sys.getpid())
+        else
+            on.exit(setRandomState(before))
 
-    ## With progress, the work is batched so the parent regains control often
+        parts <- list()
+        randomised <- FALSE
+        for (i in seq(range[1L] + 1, range[2L]))
+        {
+            setRandomState(random$streams[[i]])
+            parts <- c(parts, list(run(blocks[[i]][1L], blocks[[i]][2L], NULL, 0)))
+            randomised <- randomised || !identical(randomState(), random$streams[[i]])
+        }
+        list(parts = parts, randomised = randomised)
+    }
+
+    ## Without progress there is nothing to come back for, so everything goes out
+    ## at once. With it, the work is batched so the parent regains control often
     ## enough to advance the bar. Workers report nothing: they are separate
     ## processes, and several writing to one console would interleave
-    batches <- rangeChunks(0, nCalls, min(50L, max(1L, nCalls %/% threads)))
-    parts <- list()
+    nBlocks <- length(blocks)
+    batches <- if (is.null(report)) list(c(0, nBlocks))
+               else rangeChunks(0, nBlocks, min(50L, max(1L, nBlocks %/% threads)))
+    results <- list()
 
     for (batch in batches)
     {
-        pieces <- rangeChunks(batch[1L], batch[2L], threads)
-        parts <- c(parts, parallel::mclapply(pieces, runInWorker, mc.cores = length(pieces)))
-        report(batch[2L])
+        shares <- rangeChunks(batch[1L], batch[2L], threads)
+        results <- c(results, parallel::mclapply(shares, runBlocks, mc.cores = length(shares), mc.set.seed = FALSE))
+        if (!is.null(report))
+            report(blocks[[batch[2L]]][2L])
     }
 
-    combineParts(parts)
+    ## A worker that failed leaves an error, or nothing at all, in place of its
+    ## results, which combineParts() will report
+    succeeded <- vapply(results, is.list, NA)
+    if (any(vapply(results[succeeded], `[[`, NA, "randomised")))
+        setRandomState(random$after)
+    combineParts(do.call(c, lapply(results, function (r) if (is.list(r)) r$parts else list(r))))
 }

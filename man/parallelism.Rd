@@ -47,9 +47,20 @@ The number of threads may be given per call, or set globally with
 \code{options(imply.threads=n)}. Leaving both unset means serial, for compiled
 kernels and R functions alike. Multi-core use is opt-in.
 
-Work is never divided twice. Within a forked process, whether started by this
-package or by something like \code{\link[parallel:mclapply]{parallel::mclapply()}}, everything runs
+Work is never divided twice. Within a forked process, whether started by
+this package or by something like \code{\link[parallel:mclapply]{parallel::mclapply()}}, everything runs
 serially whatever number of threads is asked for, and \code{resolveThreads()}
 returns 1. Besides avoiding using far more cores than intended, this is a
 matter of safety, since threads cannot reliably be used after forking.
 }
+\section{Random numbers}{
+
+A function that uses random numbers gives reproducible results in parallel,
+if \code{\link[=set.seed]{set.seed()}} is called first, whichever generator is in use. The results
+are the same for any number of threads greater than one, but they differ
+from the serial ones, because the calls no longer draw from a single
+sequence. The state of the generator in the main R session is updated, so
+that subsequent results will differ, but only if the function did use
+random numbers.
+}
+
