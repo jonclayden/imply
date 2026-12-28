@@ -1,9 +1,5 @@
 #include <Rcpp.h>
 
-// Supplies Rcpp::wrap() for std::array, so a fixed-dimensionality Raster's
-// extents convert to R exactly as a dynamic one's std::vector does
-#include "RcppArray.h"
-
 #include "imply/Raster.h"
 #include "imply/Storage.h"
 #include "imply/Dispatch.h"
@@ -14,6 +10,9 @@ using namespace imply;
 
 namespace {
 
+// A fixed-dimensionality Raster's extents are held in a std::array, and a dynamic
+// one's in a std::vector. Rcpp::wrap() converts either, as it does any class with
+// an iterator type. The reverse, Rcpp::as(), would need RcppArray for the former
 template <typename RasterType>
 Rcpp::List rasterInfoImpl (const RasterType &r)
 {
