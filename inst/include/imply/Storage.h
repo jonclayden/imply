@@ -4,7 +4,6 @@
 #include <Rcpp.h>
 
 #include <cstddef>
-#include <vector>
 
 #include "Raster.h"
 
@@ -93,30 +92,6 @@ public:
     T * end () { return data_ + size_; }
     const T * begin () const { return data_; }
     const T * end () const { return data_ + size_; }
-};
-
-// Owning storage, used only for intermediates that have no R counterpart
-template <typename T>
-class Buffer
-{
-protected:
-    std::vector<T> data_;
-
-public:
-    typedef T Element;
-
-    Buffer () {}
-    explicit Buffer (const Extent size, const T value = T()) : data_(size, value) {}
-
-    T * data () { return data_.data(); }
-    const T * data () const { return data_.data(); }
-    Extent size () const { return data_.size(); }
-    bool empty () const { return data_.empty(); }
-
-    T & operator[] (const Extent n) { return data_[n]; }
-    const T & operator[] (const Extent n) const { return data_[n]; }
-
-    View<T> asView () { return View<T>(data_.data(), data_.size()); }
 };
 
 } // namespace imply
