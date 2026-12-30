@@ -179,41 +179,57 @@ S7::method(print, packedImage) <- function (x, ...)
 packedSummary <- function (x, na.rm = FALSE)
     narrowSummary(x@values, x@storageType, prod(x@dims), x@slope, x@intercept, na.rm)
 
+## The whole image reduced to a single value by one of the compiled reductions,
+## also without unpacking it. Having no margins makes for just one call
+packedReduction <- function (x, what, na.rm = FALSE)
+    reduceMargins(x, integer(0), what, na.rm, threads = NULL)
+
 registerPackedMethods <- function ()
 {
-    S7::`method<-`(base::sum, packedImage,
-                   function (x, ..., na.rm = FALSE) packedSummary(x, na.rm)$sum)
-    S7::`method<-`(base::min, packedImage,
-                   function (x, ..., na.rm = FALSE) packedSummary(x, na.rm)$min)
-    S7::`method<-`(base::max, packedImage,
-                   function (x, ..., na.rm = FALSE) packedSummary(x, na.rm)$max)
-    S7::`method<-`(base::range, packedImage,
-                   function (x, ..., na.rm = FALSE) {
-                       s <- packedSummary(x, na.rm)
-                       c(s$min, s$max)
-                   })
+    for (name in summaryFunctions)
+    {
+        generic <- get(name, baseenv())
+        handler <- local({
+            fn <- generic
+            what <- name
+            function (x, ..., na.rm = FALSE)
+            {
+                value <- switch(what,
+                                any = , all = , prod = packedReduction(x, what, na.rm),
+                                range = unlist(packedSummary(x, na.rm)[c("min", "max")], use.names = FALSE),
+                                packedSummary(x, na.rm)[[what]])
+                if (...length() == 0L)
+                    return(value)
+                fn(value, unlist(lapply(list(...), plainValues)), na.rm = na.rm)
+            }
+        })
+        S7::`method<-`(generic, packedImage, handler)
+    }
+
+    ## A trimmed mean needs the values in order
     S7::`method<-`(base::mean, packedImage,
-                   function (x, ..., na.rm = FALSE) packedSummary(x, na.rm)$mean)
+                   function (x, ..., trim = 0, na.rm = FALSE) {
+                       if (!identical(as.double(trim), 0))
+                           return(mean(as.array(x), trim = trim, na.rm = na.rm))
+                       packedSummary(x, na.rm)$mean
+                   })
+    S7::`method<-`(base::anyNA, packedImage, function (x, recursive = FALSE) packedReduction(x, "countNA") > 0L)
 
     ## Arithmetic materialises. Keeping a packed result would mean choosing a
     ## scaling for it, and the choice depends on the whole result, which has to
     ## be computed first anyway; pack the answer explicitly if it is wanted
+    others <- S7::new_union(S7::class_numeric, S7::class_logical)
     for (name in binaryOperators)
     {
         generic <- get(name, baseenv())
         handler <- local({
             op <- generic
-            function (e1, e2) {
-                first <- if (isPackedImage(e1)) as.array(e1) else asComparable(e1)
-                second <- if (isPackedImage(e2)) as.array(e2) else asComparable(e2)
-                template <- if (isPackedImage(e1)) e1 else e2
-                denseImage(op(first, second), geometry = template@geometry)
-            }
+            function (e1, e2) denseResult(op, e1, e2)
         })
 
         S7::`method<-`(generic, list(packedImage, packedImage), handler)
-        S7::`method<-`(generic, list(packedImage, S7::class_numeric), handler)
-        S7::`method<-`(generic, list(S7::class_numeric, packedImage), handler)
+        S7::`method<-`(generic, list(packedImage, others), handler)
+        S7::`method<-`(generic, list(others, packedImage), handler)
         S7::`method<-`(generic, list(packedImage, denseImage), handler)
         S7::`method<-`(generic, list(denseImage, packedImage), handler)
     }

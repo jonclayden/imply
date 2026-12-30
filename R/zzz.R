@@ -21,6 +21,7 @@ NULL
     registerDenseMethods()
     registerSparseMethods()
     registerPackedMethods()
+    registerCompactMethods()
     registerReductions()
 }
 

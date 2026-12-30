@@ -90,9 +90,10 @@ reduceMargins <- function (x, margin, what, na.rm, threads, selected = NULL)
         return(array(values, c(2L, marginDims),
                      leadingNames(NULL, marginNames, shape$callNames, length(marginDims))))
 
-    if (length(marginDims) == 1L)
+    ## With no margins at all, the whole image has been reduced to one value
+    if (length(marginDims) < 2L)
     {
-        if (!is.null(marginNames))
+        if (length(marginNames) > 0L)
             names(values) <- marginNames[[1L]]
         return(values)
     }

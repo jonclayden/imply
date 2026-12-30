@@ -10,12 +10,6 @@
 binaryOperators <- c("+", "-", "*", "/", "^", "%%", "%/%",
                      "==", "!=", "<", ">", "<=", ">=", "&", "|")
 
-## Functions that leave zero alone are safe to push through the stored values;
-## the rest have to densify first
-mathFunctions <- c("sqrt", "abs", "floor", "ceiling", "trunc", "round", "signif",
-                   "sin", "tan", "sinh", "tanh", "asin", "atan", "expm1", "log1p", "sign",
-                   "exp", "log", "log2", "log10", "cos", "cosh", "acos", "gamma", "lgamma")
-
 summaryFunctions <- c("sum", "max", "min", "range", "any", "all", "prod")
 
 zeroOf <- function (x) vector(typeof(x), 1L)
@@ -43,10 +37,7 @@ sparseWithOther <- function (op, x, other, sparseFirst)
     ## Anything but a single value has to be matched up position by position,
     ## so there is nothing to be gained by staying packed
     if (!is.atomic(other) || length(other) != 1L)
-    {
-        dense <- as.array(x)
-        return(denseFrom(x, if (sparseFirst) op(dense, asComparable(other)) else op(asComparable(other), dense)))
-    }
+        return(if (sparseFirst) denseResult(op, x, other) else denseResult(op, other, x))
 
     ## A length-one probe answering "what does this operation make of a
     ## location that holds nothing?"
@@ -54,10 +45,7 @@ sparseWithOther <- function (op, x, other, sparseFirst)
     absent <- tryCatch(if (sparseFirst) op(zero, other) else op(other, zero), error = function (e) NULL)
 
     if (!isStillAbsent(absent))
-    {
-        dense <- as.array(x)
-        return(denseFrom(x, if (sparseFirst) op(dense, other) else op(other, dense)))
-    }
+        return(if (sparseFirst) denseResult(op, x, other) else denseResult(op, other, x))
 
     values <- if (sparseFirst) op(x@values, other) else op(other, x@values)
     rebuild(x, x@mask, values)
@@ -89,10 +77,6 @@ sparseWithSparse <- function (op, e1, e2)
 
     rebuild(e1, combined, op(first, second))
 }
-
-## Comparisons against a sparse image produce logical images, which are still
-## images; this keeps the storage mode of the operand rather than the operator
-asComparable <- function (x) if (isDenseImage(x)) as.array(x) else x
 
 ## A function of one image is applied to the stored values alone if it leaves
 ## an absent location absent, and to the materialised array otherwise
@@ -137,16 +121,6 @@ registerSparseMethods <- function ()
         S7::`method<-`(generic, list(denseImage, sparseImage), handler)
     }
 
-    for (name in mathFunctions)
-    {
-        generic <- get(name, baseenv())
-        handler <- local({
-            fn <- generic
-            function (x, ...) sparseMath(fn, x, ...)
-        })
-        S7::`method<-`(generic, sparseImage, handler)
-    }
-
     ## Unary plus and minus are dispatched on a missing second operand. Minus
     ## leaves zero alone and so stays sparse; `!` turns it into TRUE, and so
     ## gives a dense result
@@ -175,7 +149,7 @@ registerSparseMethods <- function ()
                 values <- x@values
                 if (locationCount(x) > maskCount(x@mask, locationCount(x)))
                     values <- c(values, zeroOf(values))
-                fn(values, ..., na.rm = na.rm)
+                fn(values, unlist(lapply(list(...), plainValues)), na.rm = na.rm)
             }
         })
         S7::`method<-`(generic, sparseImage, handler)
@@ -193,8 +167,6 @@ registerSparseMethods <- function ()
                    ignored <- if (na.rm) sum(is.na(values)) else 0
                    sum(values, na.rm = na.rm) / (length(x) - ignored)
                })
-    S7::`method<-`(base::is.na, sparseImage,
-               function (x) array(is.na(as.array(x)), x@dims))
 
     invisible(NULL)
 }
