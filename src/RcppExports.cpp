@@ -328,6 +328,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cropNarrow
+Rcpp::RawVector cropNarrow(Rcpp::RawVector packed, Rcpp::NumericVector dim, Rcpp::NumericVector from, Rcpp::NumericVector extents);
+RcppExport SEXP _imply_cropNarrow(SEXP packedSEXP, SEXP dimSEXP, SEXP fromSEXP, SEXP extentsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::RawVector >::type packed(packedSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type dim(dimSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type from(fromSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type extents(extentsSEXP);
+    rcpp_result_gen = Rcpp::wrap(cropNarrow(packed, dim, from, extents));
+    return rcpp_result_gen;
+END_RCPP
+}
 // rasterInfo
 SEXP rasterInfo(Rcpp::RObject x, Rcpp::Nullable<Rcpp::IntegerVector> spatial, bool forceDynamic);
 RcppExport SEXP _imply_rasterInfo(SEXP xSEXP, SEXP spatialSEXP, SEXP forceDynamicSEXP) {
@@ -706,6 +720,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_imply_narrowElements", (DL_FUNC) &_imply_narrowElements, 6},
     {"_imply_narrowAssign", (DL_FUNC) &_imply_narrowAssign, 7},
     {"_imply_narrowSummary", (DL_FUNC) &_imply_narrowSummary, 6},
+    {"_imply_cropNarrow", (DL_FUNC) &_imply_cropNarrow, 4},
     {"_imply_rasterInfo", (DL_FUNC) &_imply_rasterInfo, 3},
     {"_imply_flattenIndices", (DL_FUNC) &_imply_flattenIndices, 4},
     {"_imply_expandIndices", (DL_FUNC) &_imply_expandIndices, 4},

@@ -1,5 +1,7 @@
 #include <Rcpp.h>
 
+#include <algorithm>
+
 #include "imply/Raster.h"
 #include "imply/Storage.h"
 #include "imply/Dispatch.h"
@@ -307,4 +309,52 @@ Rcpp::List narrowSummary (Rcpp::RawVector packed, std::string type, double count
         Rcpp::Named("mean") = (spoiled || used == 0 ? NA_REAL : total / static_cast<double>(used)),
         Rcpp::Named("count") = static_cast<double>(used),
         Rcpp::Named("missing") = missing);
+}
+
+// A block of a packed image's storage, as it is, so there is no need to know
+// the type, only its width. Everything is in terms of the stored axes, and
+// `from` is one-based
+// [[Rcpp::export]]
+Rcpp::RawVector cropNarrow (Rcpp::RawVector packed, Rcpp::NumericVector dim, Rcpp::NumericVector from,
+                            Rcpp::NumericVector extents)
+{
+    const std::vector<Extent> dims(dim.begin(), dim.end());
+    const std::vector<Extent> blockDims(extents.begin(), extents.end());
+
+    Extent total = 1, blockTotal = 1;
+    for (std::size_t i=0; i<dims.size(); i++)
+    {
+        if (from[i] < 1 || from[i] - 1 + extents[i] > dim[i])
+            Rcpp::stop("Block is not within the image");
+        total *= dims[i];
+        blockTotal *= blockDims[i];
+    }
+    if (total == 0 || static_cast<Extent>(packed.size()) % total != 0)
+        Rcpp::stop("The data are not the right length for the stated dimensions");
+
+    // Runs along the first axis are contiguous, so the walk is over the others
+    const Extent width = static_cast<Extent>(packed.size()) / total;
+    const Extent run = blockDims[0] * width;
+    std::vector<Offset> strides;
+    Offset stride = static_cast<Offset>(width), base = 0;
+    for (std::size_t i=0; i<dims.size(); i++)
+    {
+        base += static_cast<Offset>(from[i] - 1) * stride;
+        strides.push_back(stride);
+        stride *= static_cast<Offset>(dims[i]);
+    }
+
+    Rcpp::RawVector result(Rcpp::no_init(static_cast<R_xlen_t>(blockTotal * width)));
+    const Rbyte * const source = packed.begin();
+    Rbyte *target = result.begin();
+    OffsetWalker walker(std::vector<Extent>(blockDims.begin() + 1, blockDims.end()),
+                        std::vector<Offset>(strides.begin() + 1, strides.end()));
+    for (Extent i=0; i<walker.size(); i++)
+    {
+        std::copy_n(source + base + walker.offset(), run, target);
+        target += run;
+        walker.next();
+    }
+
+    return result;
 }

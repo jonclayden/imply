@@ -81,6 +81,10 @@ narrowSummary <- function(packed, type, count, slope = 1, intercept = 0, naRm = 
     .Call(`_imply_narrowSummary`, packed, type, count, slope, intercept, naRm)
 }
 
+cropNarrow <- function(packed, dim, from, extents) {
+    .Call(`_imply_cropNarrow`, packed, dim, from, extents)
+}
+
 rasterInfo <- function(x, spatial = NULL, forceDynamic = FALSE) {
     .Call(`_imply_rasterInfo`, x, spatial, forceDynamic)
 }
