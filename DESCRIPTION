@@ -12,7 +12,7 @@ Description: Infrastructure for handling generalised two and three dimensional
 	processing them all. Parallelism is supported via the 'parallel' package,
 	'libdispatch' and 'OpenMP'.
 Depends: R (>= 4.2.0)
-Imports: Rcpp, S7 (>= 1.0.0)
+Imports: Rcpp, S7 (>= 1.0.0), graphics, grDevices, stats, utils
 LinkingTo: Rcpp
 Suggests: tinytest
 SystemRequirements: C++17
