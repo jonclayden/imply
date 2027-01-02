@@ -11,7 +11,7 @@ view(
   orientation = 1:3,
   axisLabels = NULL,
   interactive = base::interactive(),
-  crosshairs = TRUE,
+  crosshairs = NULL,
   labels = TRUE,
   infoPanel = defaultInfoPanel
 )
@@ -26,7 +26,11 @@ given, so that the first forms the lowest layer.}
 session, the user can navigate around the image; otherwise the view is
 fixed.}
 
-\item{crosshairs, labels, infoPanel}{See \code{\link[=drawView]{drawView()}}.}
+\item{crosshairs, infoPanel}{See \code{\link[=drawView]{drawView()}}. By default, both are omitted if
+the view is fixed, there is only one image panel, and no \code{point} was given,
+as they would then describe an arbitrary location.}
+
+\item{labels}{See \code{\link[=drawView]{drawView()}}.}
 }
 \value{
 \code{NULL}, invisibly, or when interactive, the final state of the

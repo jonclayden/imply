@@ -113,6 +113,40 @@ central <- denseImage(array(0, c(10, 10, 10)), worldTransform = cbind(diag(4)[, 
 expect_equal(imageView(central)$state$point, c(3L, 4L, 5L))
 expect_equal(imageView(denseImage(array(0, c(10, 10, 10)), worldTransform = diag(c(-1, 1, 1, 1))))$state$point, c(5L, 5L, 5L))
 
+## An image with one slice in some direction has a single panel, showing it face
+## on, with the information in a strip underneath
+for (axis in 1:3)
+{
+    extents <- append(c(6L, 9L), 1L, axis - 1L)
+    slab <- imageView(array(rnorm(54), extents))
+    expect_equal(length(slab$panels), 1L)
+    expect_equal(slab$panels[[1]]$plane, axis)
+    expect_equal(slab$panels[[1]]$dims, c(6L, 9L))
+    expect_equal(slab$state$plane, axis)
+    expect_true(attr(slab$panels, "info")[4] < slab$panels[[1]]$rect[3])
+    corner <- slab$panels[[1]]$toCanvas(6, 9)
+    expect_equal(viewPoint(slab, corner$x, corner$y)$point, append(c(6L, 9L), 1L, axis - 1L))
+}
+expect_equal(length(imageView(matrix(0, 6, 9))$panels), 1L)
+expect_equal(length(imageView(array(0, c(5, 1, 1)))$panels), 1L)
+
+## More than three spatial dimensions are refused, but can be made into volumes
+tooMany <- denseImage(array(rnorm(3^4), rep(3, 4)), spatial = 4)
+expect_error(imageView(tooMany), "more than three spatial")
+expect_error(imageView(image, tooMany), "more than three spatial")
+expect_equal(imageView(asDense(tooMany, spatial = 3))$volumeDims, 3L)
+
+## The automatic window is moved to zero only if that wouldn't cut anything off
+expect_equal(layer(matrix(seq(1, 100, length.out = 100), 10))$window[1], 0)
+expect_equal(layer(matrix(-seq(1, 100, length.out = 100), 10))$window[2], 0)
+expect_equal(layer(matrix(seq(-50, 50, length.out = 101)))$window, c(-49, 49))
+expect_equal(layer(matrix(seq(100, 110, length.out = 101)))$window, c(100.1, 109.9))
+
+## World coordinates are given only for an image that has some
+expect_null(viewInfo(view4, view4$state)$world)
+expect_equal(viewInfo(view, view$state)$world, c(18, 11, 21))
+expect_false(is.null(viewInfo(imageView(denseImage(matrix(0, 3, 3), unit = "mm")), list(point = c(1, 1, 1)))$world))
+
 ## Colour mapping
 render <- internal("renderLayer")
 slice <- matrix(c(0, 0.5, 1, NA), 2)
@@ -161,6 +195,30 @@ expect_silent(view(image, layer(image > 1, scale = "red"), interactive = FALSE))
 expect_equal(graphics::par(c("mar", "bg", "xpd")), before[c("mar", "bg", "xpd")])
 expect_error(imageView())
 expect_error(imageView(denseImage(array(1:5))))
+
+## A fixed view of a single slice shows a point only if one was asked for
+recorded <- NULL
+record <- function (info) recorded <<- info
+flat <- matrix(rnorm(54), 6, 9)
+expect_silent(view(flat, interactive = FALSE))
+bare <- graphics::par("usr")
+expect_silent(view(flat, point = c(2, 3), interactive = FALSE))
+expect_true(diff(graphics::par("usr")[3:4]) > diff(bare[3:4]))
+view(flat, point = c(2, 3), infoPanel = record, interactive = FALSE)
+expect_equal(recorded$point, c(2, 3))
+expect_true(recorded$compact)
+view(image, infoPanel = record, interactive = FALSE)
+expect_false(recorded$compact)
+
+## Items are kept whole when they are run together
+flowText <- internal("flowText")
+items <- c("[1, 2]", "first: 3", "second: 4")
+expect_equal(flowText(items, Inf, 1), paste(items, collapse = "    "))
+expect_equal(flowText(items, 0, 1), items)
+
+viewHint <- internal("viewHint")
+expect_equal(viewHint(imageView(flat)), "Click to move. q quits.")
+expect_true(grepl("slice or volume", viewHint(view4)))
 
 ## Navigation by events, with the device's waiting replaced by a script of events
 loop <- internal("eventLoop")

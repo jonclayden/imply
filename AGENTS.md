@@ -11,6 +11,7 @@ Notes for AI agents: what isn't obvious from the code, its comments or the READM
 - Geometry is composed, not inherited, as `denseImage` must have `array` as its parent. `resolveGeometry()` alone decides the precedence of constructor arguments.
 - Packed and sparse images may have a `layout`, mapping their axes (the *view*) to storage. Stored order must never leak through the ordinary interface; `storedValues()` is the one deliberate exception. Dense images never have a layout, because base R indexes them in memory order.
 - Indexing a packed or sparse image must not materialise it.
+- The viewer knows nothing about anatomy: packages above supply the `orientation` and `axisLabels`. It draws on **one canvas** in one coordinate system, never with `layout()`, so that it works on any device and in shiny.
 - `voxelApply()` calls the function even at a sparse image's absent locations. Skipping them is what `mask =` is for.
 
 ## Invariants

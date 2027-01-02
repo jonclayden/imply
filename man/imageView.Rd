@@ -55,9 +55,12 @@ positive ends. The default is not to label them.}
 
 \item{infoPanel}{A function of one argument, \code{info}, which draws the
 information panel in the area \code{info$rect} of the canvas (\code{c(xmin, xmax, ymin, ymax)}). The other elements of \code{info} are \code{point}, the voxel indices
-in the display grid; \code{world}, the world coordinates; \code{volume};
-\code{labels}, the layer labels; \code{values}, the formatted values of each layer
-at the point; and \code{hint}, an optional string describing how to navigate.
+in the display grid; \code{world}, the world coordinates, or \code{NULL} if the
+first image has only the default geometry; \code{volume}; \code{labels}, the layer
+labels; \code{values}, the formatted values of each layer at the point; \code{hint},
+an optional string describing how to navigate; and \code{compact}, which is
+\code{TRUE} if there is only one image panel, in which case the area is a shallow
+strip below it.
 \code{\link[=defaultInfoPanel]{defaultInfoPanel()}} is the default. \code{NULL} suppresses the panel.}
 
 \item{hint}{A short usage hint to show in the information panel.}
@@ -93,7 +96,12 @@ upwards. In three or more, the view shows the three planes through the
 current point: the first and second panels, across the top, have the third axis
 running upwards, and the second and first axes, respectively, running
 rightwards; and the last, below, shows the first axis rightwards and the second
-upwards.
+upwards. If there is only one slice along any axis, then just the plane of
+that slice is shown, as for a two-dimensional image.
+
+No more than three spatial dimensions can be displayed. Any others can be
+treated as non-spatial, so that they are stepped through like volumes, by
+reducing the number that are spatial, as in \code{asDense(x, spatial = 3)}.
 
 The default orientation has each axis running along its positive world axis.
 Packages for fields with their own conventions can set \code{orientation} and

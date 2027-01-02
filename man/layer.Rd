@@ -32,8 +32,9 @@ such as atlases; any value without a matching name is not shown.}
 
 \item{min, max}{The window minimum and maximum, the black and white
 points. If both are \code{NULL}, the default, the 1st and 99th percentiles of
-the first volume are used, with a value close to zero rounded to zero, or
-the full range if those are equal. If only one is given, the other is the
+the first volume are used, or the full range if those are equal. If they
+have the same sign and are far enough apart, the one closer to zero is
+replaced by zero. If only one is given, the other is the
 corresponding percentile. Ignored for lookup tables.}
 
 \item{mask}{An optional logical image or array. Locations where it is

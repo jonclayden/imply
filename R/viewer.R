@@ -73,8 +73,9 @@
 #'   such as atlases; any value without a matching name is not shown.
 #' @param min,max The window minimum and maximum, the black and white
 #'   points. If both are `NULL`, the default, the 1st and 99th percentiles of
-#'   the first volume are used, with a value close to zero rounded to zero, or
-#'   the full range if those are equal. If only one is given, the other is the
+#'   the first volume are used, or the full range if those are equal. If they
+#'   have the same sign and are far enough apart, the one closer to zero is
+#'   replaced by zero. If only one is given, the other is the
 #'   corresponding percentile. Ignored for lookup tables.
 #' @param mask An optional logical image or array. Locations where it is
 #'   `FALSE` are not shown. It may be an image on a different grid, which is
@@ -206,7 +207,9 @@ autoWindow <- function (values)
     if (length(values) == 0L)
         return(c(0, 1))
     window <- unname(stats::quantile(values, c(0.01, 0.99), names = FALSE))
-    if (diff(window) > abs(mean(window)))
+    ## Zero is a natural baseline for data that are all on one side of it, but
+    ## otherwise everything on one side would be saturated
+    if (prod(window) > 0 && diff(window) > abs(mean(window)))
         window[which.min(abs(window))] <- 0
     if (diff(window) == 0)
         window <- range(values)
@@ -295,7 +298,12 @@ rgbRenderer <- function (max = NULL)
 #' current point: the first and second panels, across the top, have the third axis
 #' running upwards, and the second and first axes, respectively, running
 #' rightwards; and the last, below, shows the first axis rightwards and the second
-#' upwards.
+#' upwards. If there is only one slice along any axis, then just the plane of
+#' that slice is shown, as for a two-dimensional image.
+#'
+#' No more than three spatial dimensions can be displayed. Any others can be
+#' treated as non-spatial, so that they are stepped through like volumes, by
+#' reducing the number that are spatial, as in `asDense(x, spatial = 3)`.
 #'
 #' The default orientation has each axis running along its positive world axis.
 #' Packages for fields with their own conventions can set `orientation` and
@@ -329,9 +337,12 @@ rgbRenderer <- function (max = NULL)
 #' @param infoPanel A function of one argument, `info`, which draws the
 #'   information panel in the area `info$rect` of the canvas (`c(xmin, xmax,
 #'   ymin, ymax)`). The other elements of `info` are `point`, the voxel indices
-#'   in the display grid; `world`, the world coordinates; `volume`;
-#'   `labels`, the layer labels; `values`, the formatted values of each layer
-#'   at the point; and `hint`, an optional string describing how to navigate.
+#'   in the display grid; `world`, the world coordinates, or `NULL` if the
+#'   first image has only the default geometry; `volume`; `labels`, the layer
+#'   labels; `values`, the formatted values of each layer at the point; `hint`,
+#'   an optional string describing how to navigate; and `compact`, which is
+#'   `TRUE` if there is only one image panel, in which case the area is a shallow
+#'   strip below it.
 #'   [defaultInfoPanel()] is the default. `NULL` suppresses the panel.
 #' @param x,y A position on the canvas, in the user coordinates that
 #'   `drawView()` sets up.
@@ -376,13 +387,18 @@ imageView <- function (..., point = NULL, volume = NULL, orientation = 1:3, axis
         {
             layers[[i]] <- layer(layers[[i]], label = paste(deparse(expressions[[i]], nlines = 1L), collapse = ""))
         }
+        for (image in layers[[i]][c("image", "mask")])
+        {
+            if (!is.null(image) && spatial(image) > 3L)
+                stop("Images with more than three spatial dimensions cannot be displayed; use asDense(x, spatial = 3) ",
+                     "to treat the rest as volumes")
+        }
     }
 
     original <- layers[[1L]]$image
     nSpatial <- spatial(original)
     if (nSpatial < 2L)
         stop("The first image must have at least two spatial dimensions")
-    nSpatial <- min(3L, nSpatial)
 
     ## Layers are put into display orientation, which is cheap for packed
     ## and sparse images. The base image decides the orientation, but
@@ -451,27 +467,37 @@ imageView <- function (..., point = NULL, volume = NULL, orientation = 1:3, axis
                       increasing = axisLabels[cbind(ifelse(axes > 0, 2L, 1L), abs(axes))])
     }
 
+    ## World coordinates mean nothing if the image only has the default geometry
+    hasWorld <- spaceUnit(original) != "unknown" ||
+        !isTRUE(all.equal(worldTransform(original), diag(4), check.attributes = FALSE))
+
+    panels <- panelLayout(dims, voxelSize)
     structure(list(layers = layers, base = base, dims = dims, voxelSize = voxelSize, nSpatial = nSpatial,
-                   volumeDims = volumeDims, axisLabels = ends, panels = panelLayout(dims, voxelSize, nSpatial),
-                   state = list(point = point, volume = volume, plane = 3L)),
+                   volumeDims = volumeDims, axisLabels = ends, hasWorld = hasWorld, panels = panels,
+                   state = list(point = point, volume = volume, plane = panels[[length(panels)]]$plane)),
               class = "imageView")
 }
 
 ## The layout of the canvas: panels with their positions, in the units of the
 ## image. The planes across the first and second axes are at the top, that across
-## the third is bottom left, and the information panel bottom right. Each cell is as large as
-## its widest or tallest panel, and panels are centred in their cells
-panelLayout <- function (dims, voxelSize, nSpatial)
+## the third is bottom left, and the information panel bottom right. Each cell is
+## as large as its widest or tallest panel, and panels are centred in their cells.
+## An image with only one slice in some direction, including any with two
+## dimensions, has just the panel that shows it face on, with the information in a
+## strip underneath
+panelLayout <- function (dims, voxelSize)
 {
     fov <- dims * voxelSize
     gap <- 0.02 * max(fov)
 
-    if (nSpatial < 3L)
+    if (any(dims == 1L))
     {
-        cells <- list(image = c(0, fov[1L], 0, fov[2L]), info = c(fov[1L] + gap, fov[1L] + gap + 0.8 * fov[1L], 0, fov[2L]))
-        total <- c(0, cells$info[2L], 0, fov[2L])
-        planes <- 3L
-        rects <- list(cells$image)
+        planes <- max(which(dims == 1L))
+        size <- fov[-planes]
+        strip <- 0.1 * max(size)
+        rects <- list(c(0, size[1L], 0, size[2L]))
+        cells <- list(info = c(0, size[1L], -gap - strip, -gap))
+        total <- c(0, size[1L], -gap - strip, size[2L])
     }
     else
     {
@@ -510,6 +536,8 @@ panelLayout <- function (dims, voxelSize, nSpatial)
     ## A margin keeps the panels off the edge of the device
     margin <- 0.015 * max(total[2L] - total[1L], total[4L] - total[3L])
     attr(panels, "extent") <- total + c(-margin, margin, -margin, margin)
+    ## The strip takes up space only if it is wanted
+    attr(panels, "bare") <- (if (length(panels) == 1L) rects[[1L]] else total) + c(-margin, margin, -margin, margin)
     panels
 }
 
@@ -517,7 +545,7 @@ panelLayout <- function (dims, voxelSize, nSpatial)
 #' @export
 drawView <- function (view, state = view$state, crosshairs = TRUE, labels = TRUE, infoPanel = defaultInfoPanel, hint = NULL)
 {
-    extent <- attr(view$panels, "extent")
+    extent <- attr(view$panels, if (is.null(infoPanel)) "bare" else "extent")
     oldPars <- graphics::par(mar = c(0, 0, 0, 0), oma = c(0, 0, 0, 0), bg = "black", xpd = FALSE)
     on.exit(graphics::par(oldPars))
 
@@ -534,6 +562,7 @@ drawView <- function (view, state = view$state, crosshairs = TRUE, labels = TRUE
         info <- viewInfo(view, state)
         info$rect <- attr(view$panels, "info")
         info$hint <- hint
+        info$compact <- length(view$panels) == 1L
         infoPanel(info)
     }
     invisible(view)
@@ -778,7 +807,7 @@ viewInfo <- function (view, state)
         value <- tryCatch(sampleVoxels(layer$image, layer$aligned, view$base, matrix(point, nrow = 1L), trailing)[1L, ], error = function (e) NA_real_)
         formatValues(layer, value)
     })
-    list(point = point[seq_len(view$nSpatial)], world = as.vector(fromVoxel(point, view$base)), volume = state$volume,
+    list(point = point[seq_len(view$nSpatial)], world = if (view$hasWorld) as.vector(fromVoxel(point, view$base)), volume = state$volume,
          labels = vapply(view$layers, "[[", "", "label"), values = values)
 }
 
@@ -805,7 +834,8 @@ formatValues <- function (layer, value)
 #' The default information panel
 #'
 #' Draws the layer labels and their values at the current point, the voxel
-#' and world positions, and a usage hint, as text on the canvas. It is the
+#' and (where meaningful) world positions, and a usage hint, as text on the
+#' canvas. These are run together if there is only one image panel. It is the
 #' default for the `infoPanel` argument of [drawView()], and an example for a
 #' replacement.
 #'
@@ -822,16 +852,32 @@ defaultInfoPanel <- function (info)
     position <- paste0("[", paste(info$point, collapse = ", "), "]")
     if (length(info$volume) > 0L)
         position <- paste0(position, " (volume ", paste(info$volume, collapse = ", "), ")")
-    lines <- c(position, paste0("world: ", paste(format(round(info$world, 2L), trim = TRUE), collapse = ", ")),
-               if (length(info$labels) > 0L) paste0(info$labels, ": ", vapply(info$values, paste, "", collapse = " ")),
-               if (!is.null(info$hint)) c("", strwrap(info$hint, 36L)))
+    world <- if (!is.null(info$world)) paste0("world: ", paste(format(round(info$world, 2L), trim = TRUE), collapse = ", "))
+    values <- if (length(info$labels) > 0L) paste0(info$labels, ": ", vapply(info$values, paste, "", collapse = " "))
+    cex <- 0.9
+    lines <- if (isTRUE(info$compact)) flowText(c(position, values, world, info$hint), 0.94 * width, cex)
+             else c(position, world, values, if (!is.null(info$hint)) c("", strwrap(info$hint, 36L)))
 
     ## Text is sized to fit the area, in both directions
-    cex <- 0.9
-    fit <- min(width / max(graphics::strwidth(lines, cex = 1)), height / (length(lines) * 1.6 * graphics::strheight("M", cex = 1)))
+    fit <- min(0.94 * width / max(graphics::strwidth(lines, cex = 1)), height / (length(lines) * 1.6 * graphics::strheight("M", cex = 1)))
     cex <- min(cex, fit)
     graphics::text(rect[1L] + 0.03 * width, rect[4L] - 0.02 * height, paste(lines, collapse = "\n"), adj = c(0, 1), col = "white", cex = cex)
     invisible(NULL)
+}
+
+## Puts as many items as will fit on each line, without breaking any of them
+flowText <- function (items, width, cex)
+{
+    lines <- items[1L]
+    for (item in items[-1L])
+    {
+        extended <- paste(lines[length(lines)], item, sep = "    ")
+        if (graphics::strwidth(extended, cex = cex) <= width)
+            lines[length(lines)] <- extended
+        else
+            lines <- c(lines, item)
+    }
+    lines
 }
 
 #' @rdname imageView

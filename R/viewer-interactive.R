@@ -22,7 +22,10 @@
 #' @param interactive Logical value. If `TRUE`, the default for an interactive
 #'   session, the user can navigate around the image; otherwise the view is
 #'   fixed.
-#' @param crosshairs,labels,infoPanel See [drawView()].
+#' @param crosshairs,infoPanel See [drawView()]. By default, both are omitted if
+#'   the view is fixed, there is only one image panel, and no `point` was given,
+#'   as they would then describe an arbitrary location.
+#' @param labels See [drawView()].
 #' @return `NULL`, invisibly, or when interactive, the final state of the
 #'   view.
 #' @examples
@@ -31,7 +34,7 @@
 #' view(image, layer(image > 1, scale = "red"), interactive = FALSE)
 #' @seealso [layer()], [imageView()]
 #' @export
-view <- function (..., point = NULL, volume = NULL, orientation = 1:3, axisLabels = NULL, interactive = base::interactive(), crosshairs = TRUE, labels = TRUE, infoPanel = defaultInfoPanel)
+view <- function (..., point = NULL, volume = NULL, orientation = 1:3, axisLabels = NULL, interactive = base::interactive(), crosshairs = NULL, labels = TRUE, infoPanel = defaultInfoPanel)
 {
     ## Expressions are captured here, so that unwrapped images are labelled by what was typed
     layers <- list(...)
@@ -55,10 +58,16 @@ view <- function (..., point = NULL, volume = NULL, orientation = 1:3, axisLabel
         interactive <- FALSE
     }
 
+    pointMatters <- interactive || !is.null(point) || length(view$panels) > 1L
+    if (is.null(crosshairs))
+        crosshairs <- pointMatters
+    if (missing(infoPanel) && !pointMatters)
+        infoPanel <- NULL
+
     draw <- function (state, showCrosshairs = crosshairs) {
         grDevices::dev.hold()
         on.exit(grDevices::dev.flush())
-        drawView(view, state, crosshairs = showCrosshairs, labels = labels, infoPanel = infoPanel, hint = if (interactive) viewHint else NULL)
+        drawView(view, state, crosshairs = showCrosshairs, labels = labels, infoPanel = infoPanel, hint = if (interactive) viewHint(view) else NULL)
     }
 
     if (!interactive)
@@ -75,7 +84,13 @@ view <- function (..., point = NULL, volume = NULL, orientation = 1:3, axisLabel
     invisible(state)
 }
 
-viewHint <- "Click to move. Arrow keys change slice or volume, q quits."
+## Mentions only what there is to change
+viewHint <- function (view)
+{
+    changes <- c(if (length(view$panels) > 1L) "slice", if (any(view$volumeDims > 1L)) "volume")
+    paste0("Click to move. ", if (length(changes) > 0L) paste0("Arrow keys change ", paste(changes, collapse = " or "), ", "),
+           "q quits.")
+}
 
 ## Click-and-drag navigation using the device's own events. Handlers return
 ## NULL to continue, which getGraphicsEvent() takes to mean keep waiting
@@ -98,7 +113,7 @@ eventLoop <- function (view, state, draw, crosshairs, wait = grDevices::getGraph
 
     step <- function (change) {
         plane <- state$plane
-        if (view$nSpatial < 3L)
+        if (view$dims[plane] == 1L)
             return(invisible(NULL))
         state$point[plane] <<- as.integer(min(max(state$point[plane] + change, 1L), view$dims[plane]))
         redraw()

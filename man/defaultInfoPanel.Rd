@@ -15,7 +15,8 @@ Called for its side-effect.
 }
 \description{
 Draws the layer labels and their values at the current point, the voxel
-and world positions, and a usage hint, as text on the canvas. It is the
+and (where meaningful) world positions, and a usage hint, as text on the
+canvas. These are run together if there is only one image panel. It is the
 default for the \code{infoPanel} argument of \code{\link[=drawView]{drawView()}}, and an example for a
 replacement.
 }
